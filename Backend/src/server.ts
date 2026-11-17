@@ -1,13 +1,13 @@
 import mongoose from 'mongoose';
 import { createApp } from './app';
+import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { scoped } from './logger';
 
 const logger = scoped('bootstrap');
 
 async function start(): Promise<void> {
-  await mongoose.connect(env.MONGODB_URI);
-  logger.success('MongoDB connected');
+  await connectDatabase();
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
@@ -17,7 +17,7 @@ async function start(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     logger.warn(`${signal} received, shutting down`);
     server.close();
-    await mongoose.disconnect();
+    await disconnectDatabase();
     process.exit(0);
   };
 
@@ -27,5 +27,6 @@ async function start(): Promise<void> {
 
 void start().catch((error: unknown) => {
   logger.error('Startup failed', { error: String(error) });
+  void mongoose.disconnect();
   process.exit(1);
 });

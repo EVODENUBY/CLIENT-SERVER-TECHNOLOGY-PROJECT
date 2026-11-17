@@ -8,7 +8,10 @@ export function httpLogger(req: Request, res: Response, next: NextFunction): voi
 
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
-    logger.request(req.method, req.originalUrl, res.statusCode, durationMs, { ip: req.ip });
+    logger.request(req.method, req.originalUrl, res.statusCode, durationMs, {
+      ip: req.ip,
+      requestId: req.requestId
+    });
   });
 
   next();
