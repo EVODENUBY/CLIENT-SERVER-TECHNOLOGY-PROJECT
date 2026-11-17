@@ -12,11 +12,22 @@ const schema = z.object({
   JWT_SECRET: z.string().min(1).default('dev-only-secret'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   COOKIE_NAME: z.string().min(1).default('pwcs_session'),
+  SEED_ADMIN_EMAIL: z.string().trim().default('admin@pwcs.local'),
+  SEED_ADMIN_NAME: z.string().trim().default('PWCS Administrator'),
+  SEED_ADMIN_PASSWORD: z.string().default(''),
   PICKUP_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
   PICKUP_DEADLINE_HOUR: z.coerce.number().int().min(0).max(23).default(18),
   PICKUP_DEADLINE_MINUTE: z.coerce.number().int().min(0).max(59).default(0),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100)
+}).superRefine((value, ctx) => {
+  if (value.NODE_ENV === 'production' && value.JWT_SECRET === 'dev-only-secret') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['JWT_SECRET'],
+      message: 'JWT_SECRET must be set in production'
+    });
+  }
 });
 
 export const env = schema.parse(process.env);
