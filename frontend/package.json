@@ -2,6 +2,7 @@
   "name": "pwcs-frontend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -9,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hookform/resolvers": "^3.10.0",
     "@tanstack/react-query": "^5.62.11",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.469.0",
