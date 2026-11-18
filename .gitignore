@@ -16,3 +16,21 @@ docs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local design references
+frontend/mockups/
+
+# Unused illustration sources
+frontend/src/components/illustrations/EcoIllustrations.tsx
+frontend/src/assets/illustrations/auth-environment-scene.svg
+frontend/src/assets/illustrations/eco-leaves.svg
+frontend/src/assets/illustrations/footer-city.svg
+frontend/src/assets/illustrations/globe-leaves.svg
+frontend/src/assets/illustrations/homepage-collection-scene.svg
+frontend/src/assets/illustrations/pwcs-city-hero.svg
+frontend/src/assets/illustrations/pwcs-hero-scene.svg
+frontend/src/assets/illustrations/recycling-activity.svg
+frontend/src/assets/illustrations/recycling-bins.svg
+frontend/src/assets/illustrations/rwanda-map.svg
+frontend/src/assets/illustrations/waste-materials.svg
+frontend/src/assets/illustrations/waste-truck.svg

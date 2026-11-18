@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" fill="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9ed7f2"/><stop offset=".72" stop-color="#e8f5e9"/><stop offset="1" stop-color="#f6f4dd"/></linearGradient>
+ <linearGradient id="road" x2="0" y2="1"><stop stop-color="#aab5b0"/><stop offset="1" stop-color="#64736e"/></linearGradient>
+ <linearGradient id="green" x2="0" y2="1"><stop stop-color="#39a85b"/><stop offset="1" stop-color="#08713d"/></linearGradient>
+ <linearGradient id="cab" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce7e2"/></linearGradient>
+ <filter id="shadow" x="-.2" y="-.5" width="1.4" height="2"><feGaussianBlur stdDeviation="9"/></filter>
+ <g id="tree"><path d="M0 125h18L9 55Z" fill="#76583e"/><circle cx="9" cy="43" r="35" fill="#38794a"/><circle cx="-14" cy="57" r="25" fill="#4e9658"/><circle cx="32" cy="59" r="27" fill="#68a963"/><circle cx="6" cy="20" r="24" fill="#5da463"/><path d="M-5 30q16-20 25-5M-24 54q17-18 28-8" stroke="#9bc779" stroke-width="4" opacity=".7"/></g>
+ <g id="bin"><path d="M3 22h58l-5 76H9Z" fill="currentColor"/><path d="M0 17h65v9H0z" rx="4" fill="#174b3d"/><path d="M13 31h39" stroke="#fff" stroke-opacity=".45" stroke-width="3"/><path d="M21 48v23m-8-8 8 8 8-8" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="101" r="5" fill="#34443d"/><circle cx="49" cy="101" r="5" fill="#34443d"/></g>
+ <g id="worker"><circle cx="20" cy="12" r="10" fill="#754d37"/><path d="M10 9q10-14 21 0" fill="#24342c"/><path d="M9 25h23l7 37H5Z" fill="#16804b"/><path d="M8 38h29v7H8z" fill="#f2ca54"/><path d="M10 62 6 91m23-29 9 29" stroke="#24372f" stroke-width="9" stroke-linecap="round"/><path d="m7 35-13 25m34-24 12 21" stroke="#754d37" stroke-width="6" stroke-linecap="round"/><path d="M4 92h12m17 0h12" stroke="#273a33" stroke-width="7" stroke-linecap="round"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h960v600H0z"/><circle cx="786" cy="88" r="39" fill="#ffe49c" opacity=".92"/>
+<g fill="#fff" opacity=".8"><path d="M100 111c4-19 30-22 40-6 14-12 37-3 36 14H95c-9 0-9-8 5-8ZM578 83c3-15 23-18 31-5 11-10 29-2 28 11h-60c-7 0-7-6 1-6Z"/></g>
+<!-- distant residential skyline -->
+<path d="M0 283V207l70-37 72 37v76Zm95 0V190h105v93Zm662 0V183l84-42 84 42v100Zm-95 0V212h115v71Z" fill="#d5e2d9" stroke="#a6bcae" stroke-width="3"/>
+<g fill="#88b6b2"><path d="M20 220h24v30H20zm44 0h24v30H64zm56-10h24v28h-24zm-20 40h25v28h-25zm650-40h22v29h-22zm48 0h22v29h-22zm50 2h22v28h-22zm-70 43h24v28h-24z"/></g>
+<!-- homes -->
+<path d="m146 293 84-75 91 75v103H146Z" fill="#f7f2e7" stroke="#b6a98f" stroke-width="4"/><path d="m129 294 101-92 108 92-9 9-99-83-91 83Z" fill="#9d6651"/><path d="M181 321h35v46h-35zm65-5h44v41h-44z" fill="#8bb7b4" stroke="#fff" stroke-width="5"/><path d="M226 367v-40h24v40" fill="#785b48"/>
+<path d="m652 295 76-70 85 70v96H652Z" fill="#f4eee1" stroke="#b7aa93" stroke-width="4"/><path d="m638 296 91-85 98 85-8 8-91-77-82 77Z" fill="#667d70"/><path d="M674 318h31v34h-31zm61-1h34v36h-34z" fill="#8bb7b4" stroke="#fff" stroke-width="5"/><path d="M717 390v-45h23v45" fill="#795c49"/>
+<!-- gardens, hedges, trees -->
+<path d="M0 340q158-35 330 1 169-35 325 0 155-35 305 0v96H0Z" fill="#8bbd78"/><use href="#tree" x="76" y="232"/><use href="#tree" x="383" y="218"/><use href="#tree" x="578" y="230"/><use href="#tree" x="892" y="225"/>
+<path d="M122 367h93m87 0h76m287 0h96" stroke="#527f54" stroke-width="20" stroke-linecap="round"/><g fill="#f6d68b"><circle cx="135" cy="377" r="4"/><circle cx="159" cy="370" r="4"/><circle cx="318" cy="373" r="4"/><circle cx="758" cy="375" r="4"/></g>
+<!-- sidewalk and road perspective -->
+<path d="M0 393h960v53H0z" fill="#e4e0d2"/><path d="M0 446h960v154H0z" fill="url(#road)"/><path d="M0 451h960" stroke="#f8f5e9" stroke-width="5"/><path d="M520 531h126" stroke="#e8dfb0" stroke-width="7" stroke-dasharray="38 28" opacity=".85"/><path d="M0 518q280-48 491-26" stroke="#c5ceca" stroke-width="2" opacity=".5"/>
+<!-- truck ground shadow --> <ellipse cx="489" cy="459" rx="265" ry="25" fill="#263c31" opacity=".3" filter="url(#shadow)"/>
+<!-- realistic municipal collection truck -->
+<g stroke-linejoin="round">
+ <path d="M282 270h306q17 0 17 18v132H276V284q0-14 6-14Z" fill="url(#green)" stroke="#075832" stroke-width="4"/>
+ <path d="M301 286h272v11H301z" fill="#77c87b" opacity=".8"/><path d="M306 318h253v85H306z" fill="#148044" stroke="#5fbd70" stroke-width="2"/>
+ <path d="M337 337h174" stroke="#a5daa0" stroke-width="3" opacity=".6"/><path d="M337 348h120" stroke="#a5daa0" stroke-width="3" opacity=".55"/>
+ <path d="M344 371c4-21 24-25 35-11 13-15 34-5 31 12-15 20-49 20-66-1Z" fill="#e8f4df"/><path d="M360 371h28m-14-13v27" stroke="#19804b" stroke-width="4"/>
+ <text x="414" y="384" fill="#f0fff1" font-family="Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">PWCS</text>
+ <!-- rear lifting assembly --> <path d="M276 329h-20v57h20m-19-42-19 7v29l19 7" stroke="#c4d3cb" stroke-width="7" fill="#53665e"/><path d="M250 345h-11v18h11" stroke="#f0c85a" stroke-width="5"/>
+ <!-- cab --> <path d="M605 316h96q18 0 27 17l40 56v31H605Z" fill="url(#cab)" stroke="#7e938a" stroke-width="4"/>
+ <path d="M624 328h65q12 0 18 11l23 34h-106Z" fill="#6e9caa" stroke="#d7e8e6" stroke-width="4"/><path d="M638 333h27v34h-27z" fill="#b6d5d8" opacity=".8"/><path d="M675 333h15q7 0 12 8l23 26h-45Z" fill="#a8cbd0"/>
+ <path d="M708 379h50l12 14v15h-62Z" fill="#e6ece7"/><path d="M753 382h20l12 15h-32Z" fill="#f5d36b" stroke="#aa893b" stroke-width="2"/>
+ <path d="M602 349h-13" stroke="#344e43" stroke-width="6"/><path d="M597 346v19" stroke="#596e64" stroke-width="5"/>
+ <path d="M273 398h496v22H273z" fill="#34463e"/><path d="M282 414h484" stroke="#aebbb4" stroke-width="4"/>
+ <path d="M320 419h42l-7 18h-42zm335 0h40l9 18h-40z" fill="#27372f"/>
+ <circle cx="360" cy="424" r="39" fill="#202b27"/><circle cx="360" cy="424" r="23" fill="#89958e"/><circle cx="360" cy="424" r="12" fill="#dce3de"/><circle cx="683" cy="424" r="39" fill="#202b27"/><circle cx="683" cy="424" r="23" fill="#89958e"/><circle cx="683" cy="424" r="12" fill="#dce3de"/>
+ <path d="M322 405q38-29 76 0m247 0q38-29 76 0" stroke="#8a9a91" stroke-width="5"/>
+</g>
+<!-- three sorting bins --> <g style="color:#16804b"><use href="#bin" x="790" y="350"/></g><g style="color:#3187bb"><use href="#bin" x="850" y="352"/></g><g style="color:#e0b638"><use href="#bin" x="906" y="353"/></g>
+<!-- collection crew --> <use href="#worker" x="205" y="350"/><use href="#worker" x="755" y="344" transform="translate(0 0) scale(.9)"/>
+<!-- foreground leaf accents --> <g fill="#54a565"><path d="M43 291q-4-34 23-41 9 29-23 41Zm28-10q11-30 39-22-10 29-39 22Zm763-18q-3-27 22-34 8 25-22 34Z"/></g>
+</svg>
