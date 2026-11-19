@@ -50,7 +50,7 @@ export function RegisterPage() {
         {success && (
           <div role="status" className="mt-5 flex gap-2 rounded-lg bg-green-50 px-3 py-2.5 text-sm text-green-800">
             <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-            Account created. Redirecting...
+            Your account has been created. Redirecting...
           </div>
         )}
 

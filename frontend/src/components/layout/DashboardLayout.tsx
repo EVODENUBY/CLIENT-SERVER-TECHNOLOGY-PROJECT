@@ -7,9 +7,9 @@ import { Dialog } from '../ui/Dialog';
 import { PwcsMark } from './PwcsMark';
 import { notifications } from '../../data/notifications';
 
-interface NavItem { label:string; to?:string; icon:ComponentType<{className?:string}>; }
+interface NavItem { label:string; to:string; icon:ComponentType<{className?:string}>; }
 const adminNav:NavItem[]=[{label:'Dashboard',to:'/admin',icon:Home},{label:'Zone management',to:'/admin/zones',icon:MapPinned},{label:'Truck management',to:'/admin/trucks',icon:Truck},{label:'Schedule management',to:'/admin/schedules',icon:CalendarDays},{label:'Collection monitoring',to:'/admin/collections',icon:ClipboardList},{label:'Resident management',to:'/admin/residents',icon:Users},{label:'Analytics & reports',to:'/admin/analytics',icon:BarChart3},{label:'Notifications',to:'/admin/notifications',icon:Bell},{label:'Settings',to:'/admin/settings',icon:Settings}];
-const residentNav:NavItem[]=[{label:'Dashboard',to:'/resident',icon:Home},{label:'My zone',icon:MapPinned},{label:'Collection schedules',icon:CalendarDays},{label:'Upcoming pickups',icon:Truck},{label:'Collection history',icon:ClipboardList},{label:'Notifications',to:'/resident/notifications',icon:Bell}];
+const residentNav:NavItem[]=[{label:'Dashboard',to:'/resident',icon:Home},{label:'My zone',to:'/resident/zone',icon:MapPinned},{label:'Collection schedules',to:'/resident/schedules',icon:CalendarDays},{label:'Upcoming pickups',to:'/resident/pickups',icon:Truck},{label:'Collection history',to:'/resident/history',icon:ClipboardList},{label:'Notifications',to:'/resident/notifications',icon:Bell}];
 type Theme='light'|'dark';
 function getInitialTheme():Theme{try{const stored=localStorage.getItem('pwcs-theme');if(stored==='light'||stored==='dark')return stored;return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{return 'light'}}
 
@@ -28,11 +28,12 @@ export function DashboardLayout(){
  const [mainScrolled,setMainScrolled]=useState(false);
  const notificationsRef=useRef<HTMLDivElement>(null);
  const userMenuRef=useRef<HTMLDivElement>(null);
- const admin=user?.role==='ADMIN';
- const adminHome=location.pathname==='/admin';
- const transparentHeader=adminHome&&!mainScrolled;
- const items=admin?adminNav:residentNav;
- const currentItem=items.find(item=>item.to===location.pathname)??items[0];
+  const admin=user?.role==='ADMIN';
+  const adminHome=location.pathname==='/admin';
+  const hasTopPanel=location.pathname==='/admin'||location.pathname.startsWith('/admin/')||location.pathname==='/resident'||location.pathname.startsWith('/resident/');
+  const transparentHeader=hasTopPanel&&!mainScrolled;
+  const items=admin?adminNav:residentNav;
+  const currentItem=items.find(item=>item.to===location.pathname)??items.find(item=>item.to&&location.pathname.startsWith(item.to))??items[0];
  const searchResults=useMemo(()=>{const query=search.trim().toLowerCase();return query?items.filter(item=>item.label.toLowerCase().includes(query)):items},[items,search]);
  const initials=user?.fullName?.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase()||'U';
 
@@ -59,17 +60,12 @@ export function DashboardLayout(){
     <button type="button" onClick={()=>setMenuOpen(false)} aria-label="Close navigation" className="sidebar-mobile-close lg:hidden"><X size={17}/></button>
    </div>
    <nav aria-label="Dashboard navigation" className="sidebar-nav">
-    {items.map(({label,to,icon:Icon})=>to?(
-     <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
-      <Icon className="sidebar-link-icon"/>
-      <span className="sidebar-link-label">{label}</span>
-     </NavLink>
-    ):(
-     <span key={label} title={`${label} — backend module planned`} className="sidebar-link sidebar-link-disabled">
-      <span className="sidebar-link-main"><Icon className="sidebar-link-icon"/><span className="sidebar-link-label">{label}</span></span>
-      <span className="sidebar-link-soon">Soon</span>
-     </span>
-    ))}
+     {items.map(({label,to,icon:Icon})=>(
+      <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
+       <Icon className="sidebar-link-icon"/>
+       <span className="sidebar-link-label">{label}</span>
+      </NavLink>
+     ))}
    </nav>
    <div className="sidebar-bottom">
     <div className="sidebar-bottom-content">
@@ -118,14 +114,14 @@ export function DashboardLayout(){
      <div ref={userMenuRef} className="relative">
       <button type="button" onClick={()=>{setUserMenuOpen(v=>!v);setNotificationsOpen(false)}} aria-label={userMenuOpen?'Close account menu':'Open account menu'} aria-haspopup="menu" aria-expanded={userMenuOpen} className="navbar-user-button">
        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#6CF527] text-xs font-extrabold text-[#063b24] ring-2 ring-white">{initials}</span>
-       <span className="hidden min-w-0 text-left sm:block"><b className="block max-w-36 truncate text-xs font-extrabold text-[#6CF527]">{user?.fullName}</b><small className="text-[10px] text-slate-400">{admin?'Administrator':'Resident'}</small></span>
+       <span className="hidden min-w-0 text-left sm:block"><b className="block max-w-36 truncate text-xs font-extrabold text-slate-900">{user?.fullName}</b><small className="text-[10px] font-semibold text-green-800">{admin?'Administrator':'Resident'}</small></span>
        <ChevronDown size={14} className={cn('hidden shrink-0 text-slate-400 transition sm:block',userMenuOpen&&'rotate-180')}/>
       </button>
       {userMenuOpen&&<div role="menu" className="navbar-popover absolute right-0 top-[calc(100%+10px)] z-50 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_60px_-30px_rgba(15,23,42,.55)]">
        <div className="border-b border-slate-100 px-4 py-3">
         <div className="flex items-center gap-3">
          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#6CF527] text-xs font-extrabold text-[#063b24]">{initials}</span>
-         <div className="min-w-0"><p className="truncate text-[11px] font-extrabold text-[#6CF527]">{user?.fullName}</p><p className="mt-0.5 truncate text-[9px] text-slate-400">{user?.email}</p></div>
+         <div className="min-w-0"><p className="truncate text-[11px] font-extrabold text-slate-900">{user?.fullName}</p><p className="mt-0.5 truncate text-[9px] text-slate-400">{user?.email}</p></div>
         </div>
        </div>
        <div className="p-1.5">
@@ -146,7 +142,7 @@ export function DashboardLayout(){
     <kbd className="shrink-0 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[8px] font-bold text-slate-400">Esc</kbd>
    </div>
    <div className="mt-3 max-h-72 space-y-0.5 overflow-y-auto">
-    {searchResults.map(({label,to,icon:Icon})=><button key={label} type="button" onClick={()=>goTo(to)} disabled={!to} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Icon className="h-4 w-4 shrink-0 text-emerald-700"/><span className="min-w-0 flex-1 truncate">{label}</span>{to?<span className="text-[8px] font-extrabold uppercase tracking-wider text-slate-400">Open</span>:<span className="rounded-full bg-slate-100 px-2 py-0.5 text-[8px] font-extrabold uppercase text-slate-400">Soon</span>}</button>)}
+    {searchResults.map(({label,to,icon:Icon})=><button key={label} type="button" onClick={()=>goTo(to)} disabled={!to} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"><Icon className="h-4 w-4 shrink-0 text-emerald-700"/><span className="min-w-0 flex-1 truncate">{label}</span><span className="text-[8px] font-extrabold uppercase tracking-wider text-slate-400">Open</span></button>)}
     {!searchResults.length&&<p className="rounded-lg bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">No pages match "{search}".</p>}
    </div>
   </Dialog>

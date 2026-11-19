@@ -1,35 +1,111 @@
-import { ArrowRight, Bell, CalendarDays, CheckCircle2, ChevronDown, History, Leaf, MapPin, Truck, Globe2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ArrowRight, Bell, CalendarDays, CheckCircle2, Leaf, MapPin, Truck } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import { PageTopPanel } from '../../components/layout/PageTopPanel';
+import { Badge } from '../../components/ui/Badge';
+import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { useAuth } from '../../hooks/useAuth';
-import scene from '../../assets/illustrations/resident-environment.svg';
 
 const upcoming = [
-  { day:'FRI', date:'20', month:'NOV', title:'General waste collection', time:'7:00 AM – 10:00 AM', tone:'green' },
-  { day:'MON', date:'23', month:'NOV', title:'Recyclables collection', time:'8:00 AM – 11:00 AM', tone:'teal' },
-  { day:'FRI', date:'27', month:'NOV', title:'General waste collection', time:'7:00 AM – 10:00 AM', tone:'green' }
+  { day: 'FRI', date: '20', month: 'NOV', title: 'General waste collection', time: '7:00 AM – 10:00 AM', tone: 'green' },
+  { day: 'MON', date: '23', month: 'NOV', title: 'Recyclables collection', time: '8:00 AM – 11:00 AM', tone: 'teal' },
+  { day: 'FRI', date: '27', month: 'NOV', title: 'General waste collection', time: '7:00 AM – 10:00 AM', tone: 'green' }
 ];
 
 export function ResidentHomePage() {
   const { user } = useAuth();
   const firstName = user?.fullName?.trim().split(' ')[0] || 'Resident';
-  return <div className="space-y-5 pb-4">
-    <header className="relative -mx-2 -mt-3 overflow-hidden rounded-[24px] px-3 pb-5 pt-2 sm:px-5">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[210px] bg-gradient-to-b from-sky-100/75 to-transparent"/><div className="pointer-events-none absolute right-0 top-[-160px] h-[320px] w-[72%] bg-cover bg-center opacity-25" style={{backgroundImage:`url(${scene})`}}/>
-      <div className="relative z-10 flex items-center justify-between gap-3"><div><p className="text-xs font-bold text-emerald-800">Resident portal</p><h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Welcome back, {firstName}! <span className="text-2xl">👋</span></h1><p className="mt-1 text-sm font-semibold text-slate-700">Together for a cleaner and greener Rwanda</p></div><button className="relative rounded-full bg-white p-3 text-slate-700 shadow-sm" aria-label="Notifications"><Bell size={19}/><i className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500"/></button></div>
-    </header>
 
-    <section className="grid gap-4 xl:grid-cols-[.84fr_1.5fr]">
-      <article className="relative min-h-[195px] overflow-hidden rounded-[22px] border border-white bg-white/95 p-6 shadow-[0_12px_40px_-25px_rgba(15,45,80,.32)]"><div className="relative z-10 flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={22}/></span><b className="text-sm text-slate-900">Your residential zone</b></div><h2 className="relative z-10 mt-4 text-2xl font-black text-slate-950">Zone not assigned</h2><p className="relative z-10 mt-1 text-xs text-slate-500">Awaiting address verification</p><Link to="/schedule" className="relative z-10 mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-800 px-4 py-2 text-xs font-extrabold text-white">View available zones <ArrowRight size={14}/></Link><div className="pointer-events-none absolute -bottom-8 -right-5 h-28 w-40 rounded-tl-[90%] bg-gradient-to-br from-lime-100 to-emerald-100 opacity-80"/></article>
-      <article className="relative min-h-[195px] overflow-hidden rounded-[22px] bg-gradient-to-r from-[#087346] via-[#05814a] to-[#39a65f] px-6 py-6 text-white shadow-[0_15px_35px_-18px_rgba(4,92,55,.55)] sm:px-8"><div className="relative z-10 max-w-[62%]"><div className="flex items-center gap-2 text-sm font-extrabold"><CalendarDays size={20}/> Next pickup</div><h2 className="mt-3 text-2xl font-black leading-tight sm:text-3xl">Friday, Nov 20, 2026</h2><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-50"><Truck size={17}/> Truck assignment pending</p><span className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-xs font-extrabold text-emerald-900"><CheckCircle2 size={14}/> Scheduled</span></div><img src={scene} alt="" className="pointer-events-none absolute -right-5 bottom-[-24px] h-[225px] w-[53%] object-cover object-center opacity-90 mix-blend-screen"/></article>
-    </section>
+  return (
+    <div className="space-y-4 pb-6">
+      <PageTopPanel
+        compact
+        kicker="Resident portal"
+        title={`Welcome back, ${firstName}!`}
+        description="Together for a cleaner and greener Rwanda"
+        actions={
+          <button type="button" aria-label="Notifications" className="relative rounded-full bg-white p-3 text-slate-700 shadow-sm transition hover:bg-emerald-50">
+            <Bell size={19} />
+            <i className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
+          </button>
+        }
+      />
 
-    <section className="grid gap-4 xl:grid-cols-[1.12fr_1fr_.76fr]">
-      <article className="rounded-[22px] border border-slate-100 bg-white p-5 shadow-[0_10px_35px_-25px_rgba(15,45,80,.3)]"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><CalendarDays size={20} className="text-emerald-700"/><h2 className="font-black text-slate-950">Your collection schedule</h2></div><button className="flex items-center gap-1 text-xs font-bold text-slate-600">This month <ChevronDown size={14}/></button></div><div className="mt-5 grid grid-cols-7 text-center text-[10px] font-bold text-slate-500">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span key={d}>{d}</span>)}</div><div className="mt-3 grid grid-cols-7 place-items-center gap-y-2 text-sm font-bold text-slate-700">{['24','25','26','27','28','29','30'].map((d,i)=><span key={d} className={`grid h-9 w-9 place-items-center rounded-full ${i===0?'bg-emerald-700 text-white shadow-md shadow-emerald-900/20':i===2?'bg-slate-100 text-slate-500':''}`}>{d}</span>)}</div><div className="mt-5 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900"><CheckCircle2 size={17} className="text-emerald-700"/> Next collection: Friday, November 20</div></article>
-      <article className="rounded-[22px] border border-slate-100 bg-white p-5 shadow-[0_10px_35px_-25px_rgba(15,45,80,.3)]"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><History size={20} className="text-emerald-700"/><div><h2 className="font-black text-slate-950">Collection history</h2><p className="mt-0.5 text-[10px] text-slate-500">Upcoming service dates</p></div></div><Link to="/schedule" className="text-xs font-extrabold text-emerald-800">View all <ArrowRight className="ml-1 inline" size={13}/></Link></div><div className="mt-3 divide-y divide-slate-100">{upcoming.map((item)=><div key={item.date} className="flex items-center gap-2.5 py-3"><CheckCircle2 size={17} className="shrink-0 text-emerald-600"/><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-800">{item.title}</p><p className="mt-1 text-[10px] text-slate-500">{item.day}, {item.date} {item.month} · {item.time}</p></div><span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold text-emerald-700">Scheduled</span></div>)}</div></article>
-      <article className="overflow-hidden rounded-[22px] bg-gradient-to-b from-[#e0f8e5] to-[#c9f1d1] p-6 text-center"><Leaf className="mx-auto text-emerald-700" size={26}/><h2 className="mt-3 text-xl font-black leading-tight text-emerald-950">Keep our city<br/>clean & green!</h2><p className="mt-2 text-xs leading-5 text-emerald-950/75">Separate recyclable materials and help build a healthier community.</p><div className="mx-auto mt-3 grid h-24 w-24 place-items-center rounded-full bg-white/65 text-emerald-700"><Globe2 size={66} strokeWidth={1.4}/></div><span className="mt-3 inline-flex rounded-full bg-emerald-900 px-4 py-2 text-[10px] font-extrabold text-white">Be a responsible citizen</span></article>
-    </section>
+      <section className="grid gap-3 xl:grid-cols-[.84fr_1.5fr]">
+        <Card className="min-h-[170px]">
+          <CardHeader compact title="Your residential zone" description="Coverage linked to your verified address." />
+          <CardBody className="px-4 py-4">
+            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={22} /></span><b className="text-sm text-ink">Zone not assigned</b></div>
+            <p className="mt-4 text-2xl font-black text-ink">Awaiting address verification</p>
+            <p className="mt-1 text-xs text-ink-muted">Your district is Gasabo, Kigali.</p>
+            <Link to="/resident/zone" className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-900 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-brand-950">View my zone <ArrowRight size={14} /></Link>
+          </CardBody>
+        </Card>
 
-    <motion.section initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="relative flex min-h-[135px] items-center overflow-hidden rounded-[24px] bg-gradient-to-r from-sky-100 via-[#e7f4f7] to-emerald-100 px-7 py-6 sm:px-10"><div className="relative z-10 max-w-[450px]"><div className="flex items-center gap-3"><Leaf size={43} className="text-emerald-700"/><h2 className="text-2xl font-black leading-tight text-emerald-950 sm:text-3xl">A cleaner city<br className="sm:hidden"/> starts with you</h2></div><p className="mt-2 pl-14 text-xs font-semibold text-slate-700">Reduce · Reuse · Recycle</p></div><img src={scene} alt="A green residential community served by waste collection teams" className="absolute inset-0 h-full w-full object-cover object-bottom opacity-40 mix-blend-multiply"/><div className="absolute inset-0 bg-gradient-to-r from-sky-100/60 via-transparent to-transparent"/></motion.section>
-  </div>;
+        <section className="relative min-h-[170px] overflow-hidden rounded-xl border border-line shadow-sm">
+          <img src="/banner.png" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#064e32]/90 via-[#087346]/75 to-[#39a65f]/30" />
+          <div className="relative z-10 flex h-full flex-col justify-center px-5 py-5 text-white sm:px-7">
+            <div className="flex items-center gap-2 text-sm font-extrabold"><CalendarDays size={20} /> Next pickup</div>
+            <h2 className="mt-3 text-2xl font-black leading-tight sm:text-3xl">Friday, Nov 20, 2026</h2>
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-50"><Truck size={17} /> Truck assignment pending</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Badge tone="success" className="bg-white/90 text-emerald-900 ring-white/60">Scheduled</Badge>
+              <Link to="/resident/pickups" className="inline-flex items-center gap-2 text-xs font-extrabold text-white hover:text-emerald-100">View pickup details <ArrowRight size={14} /></Link>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section className="grid gap-3 xl:grid-cols-[1.12fr_1fr_.76fr]">
+        <Card>
+          <CardHeader compact title="Your collection schedule" description="This month" />
+          <CardBody className="px-4 py-4">
+            <div className="grid grid-cols-7 text-center text-[10px] font-bold text-ink-muted">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
+            <div className="mt-3 grid grid-cols-7 place-items-center gap-y-2 text-sm font-bold text-ink">{['24', '25', '26', '27', '28', '29', '30'].map((date, index) => <span key={date} className={`grid h-9 w-9 place-items-center rounded-full ${index === 0 ? 'bg-brand-900 text-white shadow-md' : index === 2 ? 'bg-canvas text-ink-muted' : ''}`}>{date}</span>)}</div>
+            <div className="mt-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-xs font-bold text-emerald-900"><CheckCircle2 size={17} className="text-emerald-700" /> Next collection: Friday, November 20</div>
+            <Link to="/resident/schedules" className="mt-4 inline-flex items-center gap-2 text-xs font-extrabold text-emerald-700 hover:text-emerald-800">Full schedule <ArrowRight size={14} /></Link>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            compact
+            title="Collection history"
+            description="Upcoming service dates"
+            action={<Link to="/resident/history" className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800">View all <ArrowRight className="ml-1 inline" size={13} /></Link>}
+          />
+          <CardBody className="divide-y divide-line px-4 py-4">
+            {upcoming.map((item) => (
+              <div key={item.date} className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
+                <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
+                <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink">{item.title}</p><p className="mt-1 text-[10px] text-ink-muted">{item.day}, {item.date} {item.month} · {item.time}</p></div>
+                <Badge tone="success">Scheduled</Badge>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+
+        <Card className="bg-green-50">
+          <CardBody className="px-4 py-4 text-center">
+            <Leaf className="mx-auto text-emerald-700" size={26} />
+            <h2 className="mt-3 text-xl font-black leading-tight text-emerald-950">Keep our city<br />clean & green!</h2>
+            <p className="mt-2 text-xs leading-5 text-emerald-950/75">Separate recyclable materials and help build a healthier community.</p>
+            <Link to="/resident/zone" className="mt-4 inline-flex rounded-full bg-brand-900 px-4 py-2 text-[10px] font-extrabold text-white">Be a responsible citizen</Link>
+          </CardBody>
+        </Card>
+      </section>
+
+      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative flex min-h-[140px] items-center overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+        <img src="/dashbaordfooterbanner.png" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#061a12]/90 via-[#061a12]/60 to-transparent" />
+        <div className="relative z-10 max-w-[520px] px-6 py-5 text-white sm:px-9">
+          <p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-emerald-200">PWCS commitment</p>
+          <h2 className="mt-2 text-2xl font-black leading-tight sm:text-3xl">A cleaner city<br className="sm:hidden" /> starts with you</h2>
+          <p className="mt-2 text-xs font-semibold text-emerald-50">Reduce · Reuse · Recycle</p>
+          <Link to="/resident/schedules" className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-2 text-xs font-extrabold text-emerald-900 transition hover:bg-white">See your schedule <ArrowRight size={14} /></Link>
+        </div>
+      </motion.section>
+    </div>
+  );
 }
