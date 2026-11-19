@@ -1,5 +1,6 @@
 import type { FilterQuery } from 'mongoose';
 import { Truck, type ITruck } from '../../models';
+import { serializeLean } from '../../models/toJson';
 import type { TruckStatus } from '../../constants/enums';
 import { ApiError } from '../../utils/ApiError';
 import { isDuplicateKeyError } from '../../utils/mongoErrors';
@@ -46,7 +47,7 @@ export async function listTrucks(options: TruckListOptions) {
     Truck.countDocuments(filter)
   ]);
 
-  return { items, meta: paginationMeta(options, total) };
+  return { items: items.map(serializeLean), meta: paginationMeta(options, total) };
 }
 
 export async function getTruck(id: string) {
@@ -56,7 +57,7 @@ export async function getTruck(id: string) {
     throw ApiError.notFound('Truck not found', 'TRUCK_NOT_FOUND');
   }
 
-  return truck;
+  return serializeLean(truck);
 }
 
 export async function createTruck(input: TruckInput) {

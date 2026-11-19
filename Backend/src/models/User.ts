@@ -28,7 +28,7 @@ const userSchema = new Schema<IUser>(
 );
 
 userSchema.index({ role: 1, accountStatus: 1 });
-applyToJson(userSchema);
+applyToJson(userSchema, ['passwordHash', 'normalizedEmail']);
 
 export type UserDocument = HydratedDocument<IUser>;
 

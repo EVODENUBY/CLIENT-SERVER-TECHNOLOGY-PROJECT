@@ -1,5 +1,6 @@
 import type { FilterQuery } from 'mongoose';
 import { Zone, type IZone } from '../../models';
+import { serializeLean } from '../../models/toJson';
 import { ApiError } from '../../utils/ApiError';
 import { isDuplicateKeyError } from '../../utils/mongoErrors';
 import { escapeRegex, normalizeText } from '../../utils/normalize';
@@ -51,7 +52,7 @@ export async function listZones(options: ZoneListOptions, publicOnly = false) {
     Zone.countDocuments(filter)
   ]);
 
-  return { items, meta: paginationMeta(options, total) };
+  return { items: items.map(serializeLean), meta: paginationMeta(options, total) };
 }
 
 export async function getZone(id: string, publicOnly = false) {
@@ -68,7 +69,7 @@ export async function getZone(id: string, publicOnly = false) {
     throw ApiError.notFound('Zone not found', 'ZONE_NOT_FOUND');
   }
 
-  return zone;
+  return serializeLean(zone);
 }
 
 export async function createZone(input: ZoneInput) {

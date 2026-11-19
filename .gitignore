@@ -11,7 +11,7 @@ npm-debug.log*
 README*
 **/README*
 *.md
-docs/
+/docs/
 .DS_Store
 Thumbs.db
 .vscode/

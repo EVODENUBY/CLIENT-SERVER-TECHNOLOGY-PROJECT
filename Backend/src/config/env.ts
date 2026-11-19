@@ -12,7 +12,7 @@ const schema = z.object({
   JWT_SECRET: z.string().min(1).default('dev-only-secret'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   COOKIE_NAME: z.string().min(1).default('pwcs_session'),
-  SEED_ADMIN_EMAIL: z.string().trim().default('admin@pwcs.local'),
+  SEED_ADMIN_EMAIL: z.string().trim().default('admin@pwcs.rw'),
   SEED_ADMIN_NAME: z.string().trim().default('PWCS Administrator'),
   SEED_ADMIN_PASSWORD: z.string().default(''),
   PICKUP_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
