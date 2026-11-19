@@ -1,55 +1,255 @@
-import { ArrowRight, Bell, CheckCheck, Inbox } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowRight,
+  Bell,
+  BellRing,
+  CalendarCheck,
+  CheckCheck,
+  Inbox,
+  Mail,
+  MailOpen,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Truck,
+  UserRound,
+  X,
+  type LucideIcon
+} from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { PageTopPanel } from '../../components/layout/PageTopPanel';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import { notifications as seedNotifications } from '../../data/notifications';
+import { Dialog } from '../../components/ui/Dialog';
+import { Field, Input, Select } from '../../components/ui/Field';
+import { EmptyState } from '../../components/ui/Feedback';
+import { useToast } from '../../components/ui/Toast';
+import { notifications as seedNotifications, type AppNotification } from '../../data/notifications';
 import { useAuth } from '../../hooks/useAuth';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { cn } from '../../lib/cn';
 
-type Filter = 'all' | 'unread';
+type ReadFilter = 'all' | 'unread' | 'read';
+type NotificationCategory = 'Collections' | 'Fleet' | 'Residents' | 'System';
+type SettingKey = 'collections' | 'fleet' | 'account';
+
+const categories: NotificationCategory[] = ['Collections', 'Fleet', 'Residents', 'System'];
+
+const categoryTone: Record<NotificationCategory, 'success' | 'warning' | 'info' | 'danger'> = {
+  Collections: 'success',
+  Fleet: 'warning',
+  Residents: 'info',
+  System: 'danger'
+};
+
+const categoryIcon: Record<NotificationCategory, LucideIcon> = {
+  Collections: CalendarCheck,
+  Fleet: Truck,
+  Residents: UserRound,
+  System: BellRing
+};
+
+const initialNotifications: AppNotification[] = [
+  ...seedNotifications,
+  { id: 'route-missed', title: 'Missed pickup reported', detail: 'Lakeview Zone · 11:30 AM window', time: '3h ago', category: 'Collections', read: true, icon: CalendarCheck },
+  { id: 'fleet-maintenance', title: 'Maintenance due', detail: 'PWCS-03 service threshold reached', time: '5h ago', category: 'Fleet', read: true, icon: Truck },
+  { id: 'zone-verified', title: 'Zone assignment verified', detail: 'Sandrine Uwera · Central Zone', time: 'Yesterday', category: 'Residents', read: true, icon: UserRound },
+  { id: 'system-backup', title: 'Nightly backup complete', detail: 'All services reported healthy', time: 'Yesterday', category: 'System', read: true, icon: BellRing }
+];
+
+const settingLabels: Record<SettingKey, string> = {
+  collections: 'Collection reminders',
+  fleet: 'Fleet and route updates',
+  account: 'Account activity'
+};
+
+const emptyForm = {
+  title: '',
+  detail: '',
+  category: 'Collections' as NotificationCategory
+};
 
 export function NotificationsPage() {
   const { user } = useAuth();
   const admin = user?.role === 'ADMIN';
-  const [items, setItems] = useState(() => seedNotifications.map((item) => ({ ...item })));
-  const [filter, setFilter] = useState<Filter>('all');
-  const unread = items.filter((item) => !item.read).length;
-  const visible = filter === 'unread' ? items.filter((item) => !item.read) : items;
+  const [items, setItems] = useState<AppNotification[]>(() => initialNotifications.map((item) => ({ ...item })));
+  const [readFilter, setReadFilter] = useState<ReadFilter>('all');
+  const [category, setCategory] = useState<NotificationCategory | 'all'>('all');
+  const [search, setSearch] = useState('');
+  const [settings, setSettings] = useState<Record<SettingKey, boolean>>({ collections: true, fleet: true, account: true });
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const { showToast } = useToast();
+  const query = useDebouncedValue(search.trim());
 
-  const markAllRead = () => setItems((current) => current.map((item) => ({ ...item, read: true })));
+  const unreadCount = items.filter((item) => !item.read).length;
+  const readCount = items.length - unreadCount;
+
+  const categoryCounts = useMemo(() => categories.reduce((counts, item) => ({
+    ...counts,
+    [item]: items.filter((notification) => notification.category === item).length
+  }), {} as Record<NotificationCategory, number>), [items]);
+
+  const visible = useMemo(() => {
+    const needle = query.toLowerCase();
+
+    return items.filter((item) => {
+      const matchesRead = readFilter === 'all' || (readFilter === 'unread' ? !item.read : item.read);
+      const matchesCategory = category === 'all' || item.category === category;
+      const matchesQuery = !needle || [item.title, item.detail, item.category, item.time].some((value) => value.toLowerCase().includes(needle));
+      return matchesRead && matchesCategory && matchesQuery;
+    });
+  }, [category, items, query, readFilter]);
+
+  const hasFilters = Boolean(query) || readFilter !== 'all' || category !== 'all';
+
+  const clearFilters = () => {
+    setSearch('');
+    setReadFilter('all');
+    setCategory('all');
+  };
+
+  const markRead = (id: string) => {
+    setItems((previous) => previous.map((item) => (item.id === id ? { ...item, read: true } : item)));
+    showToast('Notification marked as read.', 'success');
+  };
+
+  const markUnread = (id: string) => {
+    setItems((previous) => previous.map((item) => (item.id === id ? { ...item, read: false } : item)));
+    showToast('Notification marked as unread.', 'info');
+  };
+
+  const markAll = (read: boolean) => {
+    if (read && unreadCount === 0) return;
+    if (!read && readCount === 0) return;
+
+    setItems((previous) => previous.map((item) => ({ ...item, read })));
+    showToast(read ? 'All notifications marked as read.' : 'All notifications marked as unread.', read ? 'success' : 'info');
+  };
+
+  const deleteNotification = (id: string) => {
+    const target = items.find((item) => item.id === id);
+    setItems((previous) => previous.filter((item) => item.id !== id));
+    showToast(`${target?.title ?? 'Notification'} deleted.`, 'danger');
+  };
+
+  const clearRead = () => {
+    if (readCount === 0) return;
+    setItems((previous) => previous.filter((item) => !item.read));
+    showToast(`${readCount} read notifications cleared.`, 'danger');
+  };
+
+  const resetNotifications = () => {
+    setItems(initialNotifications.map((item) => ({ ...item })));
+    setSettings({ collections: true, fleet: true, account: true });
+    clearFilters();
+    showToast('Notifications reset to baseline.', 'info');
+  };
+
+  const toggleSetting = (key: SettingKey) => {
+    const next = !settings[key];
+    setSettings((previous) => ({ ...previous, [key]: next }));
+    showToast(`${settingLabels[key]} ${next ? 'enabled' : 'disabled'}.`, next ? 'success' : 'info');
+  };
+
+  const closeCompose = () => {
+    setComposeOpen(false);
+    setForm(emptyForm);
+  };
+
+  const createNotification = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const title = form.title.trim();
+    const detail = form.detail.trim();
+
+    if (!title || !detail) {
+      showToast('Title and detail are required.', 'danger');
+      return;
+    }
+
+    setItems((previous) => [{
+      id: `note-${Date.now()}`,
+      title,
+      detail,
+      time: 'Just now',
+      category: form.category,
+      read: false,
+      icon: categoryIcon[form.category]
+    }, ...previous]);
+
+    showToast('Notification created and sent to the inbox.', 'success');
+    closeCompose();
+  };
 
   return (
-    <div className="space-y-6 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-emerald-700">{admin ? 'Workspace' : 'Resident portal'}</p>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Notifications</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {admin ? 'Collection operations, fleet updates, and account activity.' : 'Collection updates and account activity.'}
-          </p>
+    <div className="space-y-5 pb-8">
+      <PageTopPanel
+        kicker={admin ? 'Workspace' : 'Resident portal'}
+        title="Notifications"
+        description={admin ? 'Collection operations, fleet updates, and account activity.' : 'Collection updates and account activity.'}
+        actions={
+          <>
+            <Button size="sm" variant="ghost" onClick={resetNotifications}>
+              <RotateCcw size={14} />
+              Reset
+            </Button>
+            {admin && (
+              <Button size="sm" onClick={() => setComposeOpen(true)}>
+                <Plus size={14} />
+                New notification
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Card>
+            <CardBody padded={false} className="flex items-center gap-3 p-4">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><BellRing className="h-5 w-5" /></span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Unread</p>
+                <p className="text-2xl font-extrabold text-ink">{unreadCount}</p>
+              </div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody padded={false} className="flex items-center gap-3 p-4">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-200"><Inbox className="h-5 w-5" /></span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Total updates</p>
+                <p className="text-2xl font-extrabold text-ink">{items.length}</p>
+              </div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody padded={false} className="flex items-center gap-3 p-4">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200"><CheckCheck className="h-5 w-5" /></span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Read</p>
+                <p className="text-2xl font-extrabold text-ink">{readCount}</p>
+              </div>
+            </CardBody>
+          </Card>
         </div>
-        <Button size="sm" variant="secondary" onClick={markAllRead} disabled={!unread}>
-          <CheckCheck size={15} /> Mark all read
-        </Button>
-      </header>
+      </PageTopPanel>
 
-      <div className="grid gap-6 xl:grid-cols-[1.35fr_.65fr]">
+      <div className="grid gap-5 xl:grid-cols-[1.35fr_.65fr]">
         <Card>
           <CardHeader
             title="Recent notifications"
-            description={unread ? `${unread} unread ${unread === 1 ? 'update' : 'updates'}` : 'All caught up'}
+            description={unreadCount ? `${unreadCount} unread ${unreadCount === 1 ? 'update' : 'updates'}` : 'All caught up'}
             action={
               <div className="flex rounded-lg border border-line bg-canvas p-1">
-                {(['all', 'unread'] as const).map((value) => (
+                {(['all', 'unread', 'read'] as ReadFilter[]).map((value) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setFilter(value)}
+                    onClick={() => setReadFilter(value)}
                     className={cn(
                       'rounded-md px-2.5 py-1 text-[10px] font-bold capitalize transition',
-                      filter === value ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                      readFilter === value ? 'bg-surface text-emerald-700 shadow-sm' : 'text-ink-muted hover:text-ink'
                     )}
                   >
                     {value}
@@ -58,52 +258,128 @@ export function NotificationsPage() {
               </div>
             }
           />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(['all', ...categories] as (NotificationCategory | 'all')[]).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setCategory(item)}
+                  className={cn(
+                    'rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition',
+                    category === item ? 'bg-emerald-700 text-white' : 'bg-canvas text-ink-muted ring-1 ring-line hover:text-ink'
+                  )}
+                >
+                  {item === 'all' ? 'All' : item}
+                  <span className={cn('ml-1.5 rounded px-1 py-0.5 text-[9px]', category === item ? 'bg-white/20' : 'bg-surface')}>
+                    {item === 'all' ? items.length : categoryCounts[item]}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+              <Input
+                aria-label="Search notifications"
+                className="w-[190px] py-2 pl-8 pr-8 text-xs"
+                placeholder="Search notifications..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {search && (
+                <button type="button" aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink" onClick={() => setSearch('')}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
           {visible.length ? (
-            <div className="divide-y divide-slate-100">
-              {visible.map(({ id, title, detail, time, category, read, icon: Icon }) => (
-                <div key={id} className={cn('flex gap-3 px-5 py-4', !read && 'bg-emerald-50')}>
-                  <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl text-emerald-700">
-                    <Icon size={18} />
+            <div className="divide-y divide-line">
+              {visible.map(({ id, title, detail, time, category: itemCategory, read, icon: Icon }) => (
+                <article key={id} className={cn('flex gap-3 px-4 py-3 transition', !read && 'bg-green-50/60')}>
+                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface text-emerald-700 ring-1 ring-line">
+                    <Icon size={17} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-bold text-slate-800">{title}</p>
-                      {!read && <span className="h-2 w-2 rounded-full bg-emerald-600" aria-label="Unread" />}
+                      <p className="text-xs font-bold text-ink">{title}</p>
+                      {!read && <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-label="Unread" />}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">{detail}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">{detail}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Badge tone={category === 'Fleet' ? 'warning' : category === 'Residents' ? 'info' : 'success'}>{category}</Badge>
-                      <span className="text-[10px] font-semibold text-slate-400">{time}</span>
+                      <Badge tone={categoryTone[itemCategory as NotificationCategory] ?? 'success'}>{itemCategory}</Badge>
+                      <span className="text-[10px] font-semibold text-ink-muted">{time}</span>
                     </div>
                   </div>
-                </div>
+                  <div className="flex shrink-0 items-start gap-0.5">
+                    {read ? (
+                      <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Mark ${title} unread`} title="Mark unread" onClick={() => markUnread(id)}>
+                        <Mail className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Mark ${title} read`} title="Mark read" onClick={() => markRead(id)}>
+                        <MailOpen className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${title}`} title="Delete notification" onClick={() => deleteNotification(id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </article>
               ))}
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Inbox size={22} /></span>
-              <p className="mt-3 text-sm font-bold text-slate-800">No unread notifications</p>
-              <p className="mt-1 text-xs text-slate-500">You are all caught up for now.</p>
-            </div>
+            <EmptyState
+              title={hasFilters ? 'No notifications match' : 'No notifications'}
+              description={hasFilters ? 'Try another filter or clear the search.' : 'New updates will appear here as they arrive.'}
+              action={hasFilters ? <Button size="sm" onClick={clearFilters}>Clear filters</Button> : undefined}
+            />
           )}
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           <Card>
             <CardHeader title="Notification settings" description="Control what reaches your inbox" />
             <CardBody className="space-y-3">
-              {['Collection reminders', 'Fleet and route updates', 'Account activity'].map((label) => (
-                <div key={label} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><Bell size={16} /></span>
-                  <p className="text-xs font-bold text-slate-800">{label}</p>
+              {(Object.keys(settingLabels) as SettingKey[]).map((key) => (
+                <div key={key} className="flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-green-50 text-emerald-700"><Bell size={16} /></span>
+                  <p className="flex-1 text-xs font-bold text-ink">{settingLabels[key]}</p>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings[key]}
+                    aria-label={settingLabels[key]}
+                    onClick={() => toggleSetting(key)}
+                    className={cn('relative h-5 w-9 shrink-0 rounded-full transition', settings[key] ? 'bg-emerald-600' : 'bg-slate-300')}
+                  >
+                    <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all', settings[key] ? 'left-[18px]' : 'left-0.5')} />
+                  </button>
                 </div>
               ))}
               <Link
                 to={admin ? '/admin/settings' : '/resident'}
-                className="flex items-center justify-between rounded-xl bg-[#f3f8f4] px-4 py-3 text-xs font-extrabold text-emerald-800 hover:bg-emerald-50"
+                className="flex items-center justify-between rounded-xl bg-green-50 px-4 py-3 text-xs font-extrabold text-green-800 transition hover:bg-green-100"
               >
                 Manage preferences <ArrowRight size={15} />
               </Link>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Quick actions" description="Bulk inbox operations" />
+            <CardBody className="grid gap-2">
+              <Button variant="secondary" size="sm" onClick={() => markAll(true)} disabled={unreadCount === 0}>
+                <CheckCheck size={14} /> Mark all read
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => markAll(false)} disabled={readCount === 0}>
+                <Mail size={14} /> Mark all unread
+              </Button>
+              <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50 hover:text-red-700" onClick={clearRead} disabled={readCount === 0}>
+                <Trash2 size={14} /> Clear read
+              </Button>
             </CardBody>
           </Card>
 
@@ -113,6 +389,35 @@ export function NotificationsPage() {
           </div>
         </div>
       </div>
+
+      <Dialog
+        open={composeOpen}
+        title="Create notification"
+        description="Send a new update to the notification inbox."
+        onClose={closeCompose}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeCompose}>Cancel</Button>
+            <Button type="submit" form="notification-form">Send notification</Button>
+          </>
+        }
+      >
+        <form id="notification-form" onSubmit={createNotification} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Title" htmlFor="notification-title">
+            <Input id="notification-title" required value={form.title} onChange={(event) => setForm((previous) => ({ ...previous, title: event.target.value }))} />
+          </Field>
+          <Field label="Category" htmlFor="notification-category">
+            <Select id="notification-category" value={form.category} onChange={(event) => setForm((previous) => ({ ...previous, category: event.target.value as NotificationCategory }))}>
+              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+            </Select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Detail" htmlFor="notification-detail">
+              <Input id="notification-detail" required value={form.detail} onChange={(event) => setForm((previous) => ({ ...previous, detail: event.target.value }))} />
+            </Field>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

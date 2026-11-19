@@ -1,7 +1,8 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
+import { RouteErrorPage } from './components/layout/RouteErrorPage';
 import { AdminDashboardPage } from './features/admin/AdminDashboardPage';
 import { AnalyticsReportsPage } from './features/admin/AnalyticsReportsPage';
 import { CollectionMonitoringPage } from './features/admin/CollectionMonitoringPage';
@@ -15,43 +16,54 @@ import { RedirectIfAuthenticated, RequireAuth } from './features/auth/RequireAut
 import { PublicHomePage } from './features/public/PublicHomePage';
 import { SchedulePage } from './features/public/SchedulePage';
 import { NotificationsPage } from './features/notifications/NotificationsPage';
+import { CollectionHistoryPage, CollectionSchedulesPage, ResidentZonePage, UpcomingPickupsPage } from './features/resident/ResidentPages';
 import { ResidentHomePage } from './features/resident/ResidentHomePage';
 
 export const router = createBrowserRouter([
   {
-    element: <PublicLayout />,
+    element: <Outlet />,
+    errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <PublicHomePage /> },
-      { path: 'schedule', element: <SchedulePage /> }
+      {
+        element: <PublicLayout />,
+        children: [
+          { index: true, element: <PublicHomePage /> },
+          { path: 'schedule', element: <SchedulePage /> }
+        ]
+      },
+      {
+        element: <RedirectIfAuthenticated><AuthLayout /></RedirectIfAuthenticated>,
+        children: [
+          { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <LoginPage /> }
+        ]
+      },
+      {
+        element: <RequireAuth role="ADMIN"><DashboardLayout /></RequireAuth>,
+        children: [
+          { path: 'admin', element: <AdminDashboardPage /> },
+          { path: 'admin/notifications', element: <NotificationsPage /> },
+          { path: 'admin/zones', element: <ZonesPage /> },
+          { path: 'admin/trucks', element: <TrucksPage /> },
+          { path: 'admin/schedules', element: <ScheduleManagementPage /> },
+          { path: 'admin/collections', element: <CollectionMonitoringPage /> },
+          { path: 'admin/residents', element: <ResidentManagementPage /> },
+          { path: 'admin/analytics', element: <AnalyticsReportsPage /> },
+          { path: 'admin/settings', element: <SettingsPage /> }
+        ]
+      },
+      {
+        element: <RequireAuth role="RESIDENT"><DashboardLayout /></RequireAuth>,
+         children: [
+           { path: 'resident', element: <ResidentHomePage /> },
+           { path: 'resident/zone', element: <ResidentZonePage /> },
+           { path: 'resident/schedules', element: <CollectionSchedulesPage /> },
+           { path: 'resident/pickups', element: <UpcomingPickupsPage /> },
+           { path: 'resident/history', element: <CollectionHistoryPage /> },
+           { path: 'resident/notifications', element: <NotificationsPage /> }
+         ]
+      },
+      { path: '*', element: <Navigate to="/" replace /> }
     ]
-  },
-  {
-    element: <RedirectIfAuthenticated><AuthLayout /></RedirectIfAuthenticated>,
-    children: [
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <LoginPage /> }
-    ]
-  },
-  {
-    element: <RequireAuth role="ADMIN"><DashboardLayout /></RequireAuth>,
-    children: [
-      { path: 'admin', element: <AdminDashboardPage /> },
-      { path: 'admin/notifications', element: <NotificationsPage /> },
-      { path: 'admin/zones', element: <ZonesPage /> },
-      { path: 'admin/trucks', element: <TrucksPage /> },
-      { path: 'admin/schedules', element: <ScheduleManagementPage /> },
-      { path: 'admin/collections', element: <CollectionMonitoringPage /> },
-      { path: 'admin/residents', element: <ResidentManagementPage /> },
-      { path: 'admin/analytics', element: <AnalyticsReportsPage /> },
-      { path: 'admin/settings', element: <SettingsPage /> }
-    ]
-  },
-  {
-    element: <RequireAuth role="RESIDENT"><DashboardLayout /></RequireAuth>,
-    children: [
-      { path: 'resident', element: <ResidentHomePage /> },
-      { path: 'resident/notifications', element: <NotificationsPage /> }
-    ]
-  },
-  { path: '*', element: <Navigate to="/" replace /> }
+  }
 ]);

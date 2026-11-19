@@ -8,6 +8,7 @@ vi.mock('react-router-dom', async () => {
 
 interface TestRoute {
   element?: ReactNode;
+  errorElement?: ReactNode;
   children?: TestRoute[];
 }
 
@@ -35,6 +36,7 @@ function collectTypes(node: ReactNode, found: unknown[]): void {
 function collectRouteTypes(routes: TestRoute[], found: unknown[]): void {
   for (const route of routes) {
     if (route.element !== undefined) collectTypes(route.element, found);
+    if (route.errorElement !== undefined) collectTypes(route.errorElement, found);
     if (route.children) collectRouteTypes(route.children, found);
   }
 }
@@ -44,6 +46,13 @@ describe('route components', () => {
     const { router } = await import('../src/routes');
     const found: unknown[] = [];
     collectRouteTypes((router as unknown as { routes: TestRoute[] }).routes, found);
+    expect(found.length).toBeGreaterThan(0);
     expect(found.every(isValidComponentType)).toBe(true);
+  });
+
+  it('provides a route-level error boundary', async () => {
+    const { router } = await import('../src/routes');
+    const routes = (router as unknown as { routes: TestRoute[] }).routes;
+    expect(routes.some((route) => route.errorElement !== undefined)).toBe(true);
   });
 });
