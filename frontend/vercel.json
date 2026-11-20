@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api",
+      "destination": "https://client-server-technology-project.onrender.com/api"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://client-server-technology-project.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
