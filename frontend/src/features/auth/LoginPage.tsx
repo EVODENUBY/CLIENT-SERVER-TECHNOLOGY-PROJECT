@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, LogIn, Mail, ShieldCheck, Sparkles, UserPlus, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -8,6 +8,27 @@ import { errorMessage } from '../../lib/api';
 import { loginSchema, registerSchema, type LoginValues, type RegisterValues } from '../../schemas';
 
 type Tab = 'login' | 'signup';
+
+interface GoogleCredentialResponse {
+  credential: string;
+}
+
+type GoogleWindow = Window & {
+  google?: {
+    accounts: {
+      id: {
+        initialize: (options: {
+          client_id: string;
+          callback: (response: GoogleCredentialResponse) => void;
+          auto_select: boolean;
+        }) => void;
+        renderButton: (parent: HTMLElement, options: Record<string, string | number>) => void;
+      };
+    };
+  };
+};
+
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 
 function GoogleIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="h-[18px] w-[18px] shrink-0">
@@ -19,11 +40,13 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
-  const { login, register: registerAccount } = useAuth();
+  const { login, register: registerAccount, googleLogin } = useAuth();
+  const { mutateAsync: signInWithGoogle } = googleLogin;
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>(location.pathname === '/register' ? 'signup' : 'login');
   const [showPassword, setShowPassword] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
   const locationState = location.state as { from?: string; notice?: string } | null;
   const [authNotice, setAuthNotice] = useState(locationState?.notice ?? '');
   const authImage = '/login.png';
@@ -38,6 +61,52 @@ export function LoginPage() {
       setAuthNotice('Your account has been created. Please sign in.');
     } catch { /* mutation exposes its error below */ }
   };
+  const handleGoogleCredential = useCallback(async (response: GoogleCredentialResponse) => {
+    try {
+      const result = await signInWithGoogle(response.credential);
+      navigate(redirectTo ?? (result.data.user.role === 'ADMIN' ? '/admin' : '/resident'), { replace: true });
+    } catch (error) {
+      setAuthNotice(errorMessage(error));
+    }
+  }, [navigate, redirectTo, signInWithGoogle]);
+
+  useEffect(() => {
+    if (!googleClientId || !googleButtonRef.current) return;
+
+    let cancelled = false;
+    const renderButton = () => {
+      const google = (window as GoogleWindow).google;
+      if (!google || !googleButtonRef.current || cancelled) return false;
+
+      googleButtonRef.current.innerHTML = '';
+      google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response) => void handleGoogleCredential(response),
+        auto_select: false
+      });
+      google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        width: 230,
+        text: 'signin_with',
+        logo_alignment: 'left'
+      });
+      return true;
+    };
+
+    if (renderButton()) return;
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => { renderButton(); };
+    document.head.appendChild(script);
+
+    return () => { cancelled = true; };
+  }, [handleGoogleCredential]);
+
   const error = tab === 'login' ? login.error : registerAccount.error;
 
   return <div className="auth-screen relative min-h-screen overflow-hidden">
@@ -59,7 +128,7 @@ export function LoginPage() {
 </form>}
       <div className="auth-oauth">
         <div className="auth-divider"><span>or continue with</span></div>
-        <button type="button" onClick={()=>setAuthNotice('Google sign-in is coming soon. Please continue with your email above.')} className="auth-google"><GoogleIcon/> Continue with Google</button>
+        {googleClientId ? <div ref={googleButtonRef} className="auth-google-host" aria-label="Sign in with Google"/> : <button type="button" onClick={()=>setAuthNotice('Google sign-in is not configured yet. Please continue with your email above.')} className="auth-google"><GoogleIcon/> Continue with Google</button>}
         {authNotice && <p className="auth-oauth-note" role="status">{authNotice}</p>}
       </div>
       <p className="auth-legal mt-4 text-center text-[11px] leading-5 text-slate-500">By continuing, you agree to use PWCS responsibly and provide accurate account information.</p><Link to="/" className="auth-return mt-4 hidden items-center justify-center gap-2 text-[13px] font-semibold text-slate-500 hover:text-emerald-800 lg:flex"><ArrowLeft size={15}/> Return to homepage</Link>

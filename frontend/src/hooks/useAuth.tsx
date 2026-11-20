@@ -8,6 +8,7 @@ type AuthStatus = 'loading' | 'authenticated' | 'guest';
 
 type LoginMutation = UseMutationResult<ApiSuccess<AuthData>, Error, LoginValues>;
 type RegisterMutation = UseMutationResult<ApiSuccess<AuthData>, Error, RegisterValues>;
+type GoogleLoginMutation = UseMutationResult<ApiSuccess<AuthData>, Error, string>;
 type LogoutMutation = UseMutationResult<ApiSuccess<{ signedOut: boolean }>, Error, void>;
 
 interface AuthContextValue {
@@ -15,6 +16,7 @@ interface AuthContextValue {
   status: AuthStatus;
   login: LoginMutation;
   register: RegisterMutation;
+  googleLogin: GoogleLoginMutation;
   logout: LogoutMutation;
 }
 
@@ -44,6 +46,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ email: values.email, password: values.password })
       });
     },
+    onSuccess: (result) => {
+      queryClient.setQueryData(['auth', 'me'], result.data.user);
+    }
+  });
+
+  const googleLogin = useMutation({
+    mutationFn: (credential: string) =>
+      apiRequest<AuthData>('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential })
+      }),
     onSuccess: (result) => {
       queryClient.setQueryData(['auth', 'me'], result.data.user);
     }
@@ -88,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status,
         login,
         register,
+        googleLogin,
         logout
       }}
     >
