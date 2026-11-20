@@ -34,7 +34,8 @@ export const openapiSpec = {
     license: { name: 'Proprietary' }
   },
   servers: [
-    { url: '/', description: 'Current deployment' }
+    { url: 'https://client-server-technology-project.onrender.com', description: 'Production (Render)' },
+    { url: `http://localhost:${env.PORT}`, description: 'Local development' }
   ],
   tags: [
     { name: 'System', description: 'Health and service information' },
