@@ -29,7 +29,7 @@ export const openapiSpec = {
     title: 'PWCS API',
     version: '1.0.0',
     description:
-      'Public Waste Collection Scheduler REST API. Sign in with `POST /api/v1/auth/login`; the session cookie is set automatically and used by all protected routes.',
+      'Public Waste Collection Scheduler REST API. Sign in with `POST /api/v1/auth/login` or `POST /api/v1/auth/google`; the session cookie is set automatically and used by all protected routes.',
     contact: { name: 'PWCS Platform' },
     license: { name: 'Proprietary' }
   },
@@ -105,6 +105,24 @@ export const openapiSpec = {
         requestBody: {
           required: true,
           content: jsonContent({ $ref: '#/components/schemas/RegisterRequest' })
+        }
+      }
+    },
+    '/api/v1/auth/google': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Sign in with Google',
+        description: 'Verifies a Google Identity Services ID token, creates or links the resident account when needed, and sets an HTTP-only session cookie. Requires GOOGLE_CLIENT_ID on the server.',
+        responses: {
+          200: { description: 'Signed in', content: jsonContent({ $ref: '#/components/schemas/AuthResponse' }) },
+          400: errorResponse('Validation failed'),
+          401: errorResponse('Google credential is invalid or expired'),
+          429: errorResponse('Too many attempts'),
+          503: errorResponse('Google sign-in is not configured or unavailable')
+        },
+        requestBody: {
+          required: true,
+          content: jsonContent({ $ref: '#/components/schemas/GoogleLoginRequest' })
         }
       }
     },
@@ -495,6 +513,13 @@ export const openapiSpec = {
         properties: {
           email: { type: 'string', format: 'email' },
           password: { type: 'string', format: 'password' }
+        }
+      },
+      GoogleLoginRequest: {
+        type: 'object',
+        required: ['credential'],
+        properties: {
+          credential: { type: 'string', minLength: 1, maxLength: 8192, description: 'Google Identity Services ID token credential.' }
         }
       },
       ZoneInput: {

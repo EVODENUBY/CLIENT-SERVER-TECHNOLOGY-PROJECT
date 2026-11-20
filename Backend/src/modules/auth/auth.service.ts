@@ -55,6 +55,55 @@ export function verifyToken(token: string): TokenPayload {
   }
 }
 
+interface GoogleProfile {
+  sub: string;
+  email: string;
+  fullName: string;
+}
+
+const GOOGLE_ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
+
+export async function verifyGoogleIdToken(credential: string): Promise<GoogleProfile> {
+  if (!env.GOOGLE_CLIENT_ID) {
+    throw ApiError.serviceUnavailable('Google sign-in is not configured', 'GOOGLE_SIGN_IN_NOT_CONFIGURED');
+  }
+
+  let response: globalThis.Response;
+  try {
+    response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+  } catch {
+    throw ApiError.serviceUnavailable('Google verification is unavailable', 'GOOGLE_VERIFICATION_UNAVAILABLE');
+  }
+
+  if (!response.ok) {
+    throw ApiError.unauthorized('Google credential is invalid or expired', 'INVALID_GOOGLE_CREDENTIAL');
+  }
+
+  const payload = (await response.json()) as Record<string, unknown>;
+  const sub = String(payload.sub ?? '');
+  const email = String(payload.email ?? '').trim();
+  const audience = String(payload.aud ?? '');
+  const issuer = String(payload.iss ?? '');
+  const expiresAt = Number(payload.exp);
+  const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+
+  if (
+    !sub ||
+    !email ||
+    audience !== env.GOOGLE_CLIENT_ID ||
+    !GOOGLE_ISSUERS.has(issuer) ||
+    !emailVerified ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= Math.floor(Date.now() / 1000)
+  ) {
+    throw ApiError.unauthorized('Google credential is invalid or expired', 'INVALID_GOOGLE_CREDENTIAL');
+  }
+
+  const fullName = String(payload.name ?? email.split('@')[0]).trim().slice(0, 100) || 'PWCS Resident';
+
+  return { sub, email, fullName };
+}
+
 export async function findActiveUser(userId: string): Promise<UserDocument | null> {
   return User.findOne({ _id: userId, accountStatus: 'ACTIVE' });
 }
@@ -82,6 +131,45 @@ export async function registerResident(input: RegisterInput): Promise<UserDocume
   });
 
   return user;
+}
+
+export async function signInWithGoogle(credential: string): Promise<AuthResult> {
+  const profile = await verifyGoogleIdToken(credential);
+  const normalizedEmail = normalizeText(profile.email);
+  const googleSubject = `google:${profile.sub}`;
+
+  let user = await User.findOne({ authSubject: googleSubject });
+
+  if (!user) {
+    user = await User.findOne({ normalizedEmail });
+
+    if (user) {
+      user.authSubject = googleSubject;
+      await user.save();
+    } else {
+      user = await User.create({
+        authSubject: googleSubject,
+        fullName: profile.fullName,
+        email: profile.email,
+        normalizedEmail,
+        passwordHash: `google:${profile.sub}`,
+        role: 'RESIDENT',
+        accountStatus: 'ACTIVE'
+      });
+
+      await Resident.create({
+        userId: user._id,
+        requestedZoneId: null,
+        verificationStatus: 'PENDING'
+      });
+    }
+  }
+
+  if (user.accountStatus !== 'ACTIVE') {
+    throw ApiError.forbidden('This account is suspended', 'ACCOUNT_SUSPENDED');
+  }
+
+  return { user, token: signToken(user) };
 }
 
 export async function login(input: LoginInput): Promise<AuthResult> {

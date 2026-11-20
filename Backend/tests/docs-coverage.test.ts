@@ -82,6 +82,7 @@ describe('OpenAPI documentation coverage', () => {
 
   it('documents rate limiting, request ids and nullable identity', () => {
     expect(operation('/api/v1/auth/register', 'POST').responses['429']).toBeDefined();
+    expect(operation('/api/v1/auth/google', 'POST').responses['503']).toBeDefined();
     expect(operation('/health', 'GET').responses['503'].content['application/json'].schema.$ref).toBe('#/components/schemas/Health');
     expect((openapiSpec.components.schemas.ErrorEnvelope as DocumentedOperation).properties.requestId).toBeDefined();
     expect((openapiSpec.components.schemas.MeResponse as DocumentedOperation).allOf[1].properties.data.properties.user.nullable).toBe(true);

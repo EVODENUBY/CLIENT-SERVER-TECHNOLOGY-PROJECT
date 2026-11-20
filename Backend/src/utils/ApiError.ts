@@ -34,4 +34,8 @@ export class ApiError extends Error {
   static internal(message = 'Unexpected server error', code = 'INTERNAL_ERROR'): ApiError {
     return new ApiError(500, message, code);
   }
+
+  static serviceUnavailable(message = 'Service unavailable', code = 'SERVICE_UNAVAILABLE'): ApiError {
+    return new ApiError(503, message, code);
+  }
 }

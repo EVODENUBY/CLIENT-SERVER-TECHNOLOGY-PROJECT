@@ -8,6 +8,7 @@ const schema = z.object({
   APP_TIMEZONE: z.string().min(1).default('UTC'),
   MONGODB_URI: z.string().min(1).default('mongodb://localhost:27017/pwcs'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  GOOGLE_CLIENT_ID: z.string().trim().default(''),
   LOG_LEVEL: z.enum(['DEBUG', 'INFO', 'SUCCESS', 'WARN', 'ERROR', 'SILENT']).default('INFO'),
   JWT_SECRET: z.string().min(1).default('dev-only-secret'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),

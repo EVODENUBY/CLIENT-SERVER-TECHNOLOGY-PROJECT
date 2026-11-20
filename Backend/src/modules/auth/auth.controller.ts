@@ -5,7 +5,8 @@ import {
   COOKIE_MAX_AGE_MS,
   findActiveUser,
   login,
-  registerResident
+  registerResident,
+  signInWithGoogle
 } from './auth.service';
 
 function setSessionCookie(res: Response, token: string): void {
@@ -21,6 +22,12 @@ function setSessionCookie(res: Response, token: string): void {
 export async function register(req: Request, res: Response): Promise<void> {
   const user = await registerResident(req.body);
   res.status(201).json(created({ user: user.toJSON() }, 'Resident registered'));
+}
+
+export async function googleSignIn(req: Request, res: Response): Promise<void> {
+  const { user, token } = await signInWithGoogle(req.body.credential);
+  setSessionCookie(res, token);
+  res.json(ok({ user: user.toJSON() }, 'Signed in with Google'));
 }
 
 export async function signIn(req: Request, res: Response): Promise<void> {
