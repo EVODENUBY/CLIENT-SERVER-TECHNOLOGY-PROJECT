@@ -5,3 +5,4 @@ export { Truck, type ITruck } from './Truck';
 export { Schedule, type ISchedule } from './Schedule';
 export { Pickup, type IPickup } from './Pickup';
 export { AuditLog, type IAuditLog } from './AuditLog';
+export { Notification, type INotification } from './Notification';

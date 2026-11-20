@@ -1,11 +1,12 @@
-import { BarChart3, Bell, CalendarDays, CheckCheck, ChevronDown, ClipboardList, Home, Leaf, LogOut, MapPinned, Menu, Moon, Search, Settings, Sun, Truck, Users, X } from 'lucide-react';
+import { BarChart3, Bell, BellRing, CalendarCheck, CalendarDays, CheckCheck, ChevronDown, ClipboardList, Home, Leaf, LogOut, MapPinned, Menu, Moon, Search, Settings, Sun, Truck, UserRound, Users, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { useNotificationMutations, useNotifications, useRealtimeNotifications } from '../../hooks/useNotifications';
 import { cn } from '../../lib/cn';
 import { Dialog } from '../ui/Dialog';
 import { PwcsMark } from './PwcsMark';
-import { notifications } from '../../data/notifications';
 
 interface NavItem { label:string; to:string; icon:ComponentType<{className?:string}>; }
 const adminNav:NavItem[]=[{label:'Dashboard',to:'/admin',icon:Home},{label:'Zone management',to:'/admin/zones',icon:MapPinned},{label:'Truck management',to:'/admin/trucks',icon:Truck},{label:'Schedule management',to:'/admin/schedules',icon:CalendarDays},{label:'Collection monitoring',to:'/admin/collections',icon:ClipboardList},{label:'Resident management',to:'/admin/residents',icon:Users},{label:'Analytics & reports',to:'/admin/analytics',icon:BarChart3},{label:'Notifications',to:'/admin/notifications',icon:Bell},{label:'Settings',to:'/admin/settings',icon:Settings}];
@@ -13,18 +14,28 @@ const residentNav:NavItem[]=[{label:'Dashboard',to:'/resident',icon:Home},{label
 type Theme='light'|'dark';
 function getInitialTheme():Theme{try{const stored=localStorage.getItem('pwcs-theme');if(stored==='light'||stored==='dark')return stored;return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{return 'light'}}
 
-export function DashboardLayout(){
- const {user,logout}=useAuth();
- const navigate=useNavigate();
+function categoryIcon(category:string){if(category==='COLLECTIONS')return CalendarCheck;if(category==='FLEET')return Truck;if(category==='RESIDENTS')return UserRound;if(category==='SYSTEM')return BellRing;return Bell;}
+function relativeTime(value:string):string{const timestamp=new Date(value).getTime();if(Number.isNaN(timestamp))return '';const seconds=Math.max(0,Math.floor((Date.now()-timestamp)/1000));if(seconds<60)return 'Just now';const minutes=Math.floor(seconds/60);if(minutes<60)return `${minutes}m ago`;const hours=Math.floor(minutes/60);if(hours<24)return `${hours}h ago`;const days=Math.floor(hours/24);if(days<7)return `${days}d ago`;return new Date(timestamp).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+
+ export function DashboardLayout(){
+  const {user,logout}=useAuth();
+  const queryClient=useQueryClient();
+  const navigate=useNavigate();
+
  const location=useLocation();
  const [menuOpen,setMenuOpen]=useState(false);
  const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('pwcs.sidebar.collapsed')==='1'}catch{return false}});
  const [searchOpen,setSearchOpen]=useState(false);
  const [search,setSearch]=useState('');
- const [notificationsOpen,setNotificationsOpen]=useState(false);
- const [userMenuOpen,setUserMenuOpen]=useState(false);
- const [unreadCount,setUnreadCount]=useState(()=>notifications.filter(item=>!item.read).length);
- const [theme,setTheme]=useState<Theme>(getInitialTheme);
+  const [notificationsOpen,setNotificationsOpen]=useState(false);
+  const [userMenuOpen,setUserMenuOpen]=useState(false);
+  const {data:notificationData}=useNotifications({limit:8});
+  useRealtimeNotifications(true);
+  const {markAllRead}=useNotificationMutations();
+  const liveNotifications=notificationData?.items??[];
+  const metaUnread=(notificationData?.meta as {unread?:number}|undefined)?.unread;
+  const unreadCount=typeof metaUnread==='number'?metaUnread:liveNotifications.filter(item=>!item.read).length;
+  const [theme,setTheme]=useState<Theme>(getInitialTheme);
  const [mainScrolled,setMainScrolled]=useState(false);
  const notificationsRef=useRef<HTMLDivElement>(null);
  const userMenuRef=useRef<HTMLDivElement>(null);
@@ -43,7 +54,8 @@ export function DashboardLayout(){
  useEffect(()=>{const onKeyDown=(event:KeyboardEvent)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setSearchOpen(true);setNotificationsOpen(false);setUserMenuOpen(false)}if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='b'){event.preventDefault();setCollapsed(value=>!value)}if(event.key==='Escape'){setNotificationsOpen(false);setUserMenuOpen(false)}};document.addEventListener('keydown',onKeyDown);return()=>document.removeEventListener('keydown',onKeyDown)},[]);
  useEffect(()=>{const onPointerDown=(event:PointerEvent)=>{const target=event.target as Node;if(!notificationsRef.current?.contains(target))setNotificationsOpen(false);if(!userMenuRef.current?.contains(target))setUserMenuOpen(false)};document.addEventListener('pointerdown',onPointerDown);return()=>document.removeEventListener('pointerdown',onPointerDown)},[]);
 
- const signOut=async()=>{try{await logout.mutateAsync();navigate('/login')}catch{navigate('/')}};
+  const signOut=async()=>{try{await logout.mutateAsync()}catch{queryClient.setQueryData(['auth','me'],null)}navigate('/login',{replace:true})};
+
  const goTo=(to?:string)=>{if(!to)return;setSearchOpen(false);setSearch('');setMenuOpen(false);navigate(to)};
  const openSearch=()=>{setSearchOpen(true);setNotificationsOpen(false);setUserMenuOpen(false)};
 
@@ -61,10 +73,12 @@ export function DashboardLayout(){
    </div>
    <nav aria-label="Dashboard navigation" className="sidebar-nav">
      {items.map(({label,to,icon:Icon})=>(
-      <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
-       <Icon className="sidebar-link-icon"/>
-       <span className="sidebar-link-label">{label}</span>
-      </NavLink>
+       <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
+        <Icon className="sidebar-link-icon"/>
+        <span className="sidebar-link-label">{label}</span>
+        {label==='Notifications'&&unreadCount>0&&<span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[9px] font-extrabold text-white">{unreadCount>99?'99+':unreadCount}</span>}
+       </NavLink>
+
      ))}
    </nav>
    <div className="sidebar-bottom">
@@ -95,17 +109,19 @@ export function DashboardLayout(){
      </button>
      <button type="button" onClick={openSearch} aria-label="Search" className="navbar-icon-button inline-flex lg:hidden"><Search size={17}/></button>
      <div ref={notificationsRef} className="relative">
-      <button type="button" onClick={()=>{setNotificationsOpen(v=>!v);setUserMenuOpen(false)}} aria-label="Notifications" aria-haspopup="true" aria-expanded={notificationsOpen} className="navbar-icon-button relative inline-flex">
-       <Bell size={17}/>
-      </button>
+       <button type="button" onClick={()=>{setNotificationsOpen(v=>!v);setUserMenuOpen(false)}} aria-label={`Notifications${unreadCount?`, ${unreadCount} unread`:''}`} aria-haspopup="true" aria-expanded={notificationsOpen} className="navbar-icon-button relative inline-flex">
+        <Bell size={17}/>
+        {unreadCount>0&&<span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white dark:ring-slate-900">{unreadCount>99?'99+':unreadCount}</span>}
+       </button>
+
       {notificationsOpen&&<div role="dialog" aria-label="Notifications" className="navbar-popover fixed right-3 top-[84px] z-50 w-[min(19rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_60px_-30px_rgba(15,23,42,.55)] sm:absolute sm:right-0 sm:top-[calc(100%+10px)] sm:w-[min(19rem,calc(100vw-5rem))]">
        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <div><p className="text-[11px] font-extrabold text-slate-900">Notifications</p><p className="mt-0.5 text-[9px] text-slate-400">{unreadCount?`${unreadCount} unread updates`:'All caught up'}</p></div>
-        <button type="button" onClick={()=>setUnreadCount(0)} className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 transition hover:text-emerald-800"><CheckCheck size={12}/>Mark read</button>
+         <button type="button" onClick={()=>markAllRead.mutate()} className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 transition hover:text-emerald-800"><CheckCheck size={12}/>Mark read</button>
        </div>
-       <div className="max-h-72 overflow-y-auto p-1.5">
-        {notifications.map(({title,detail,time,icon:Icon})=><div key={title} className="flex gap-2.5 rounded-lg px-2 py-2 transition hover:bg-slate-50"><Icon size={15} className="mt-0.5 shrink-0 text-emerald-700"/><div className="min-w-0 flex-1"><p className="text-[10.5px] font-bold text-slate-800">{title}</p><p className="mt-0.5 truncate text-[9.5px] text-slate-500">{detail}</p><p className="mt-1 text-[8.5px] font-semibold text-slate-400">{time}</p></div></div>)}
-       </div>
+        <div className="max-h-72 overflow-y-auto p-1.5">
+         {liveNotifications.map(({id,title,message,category,createdAt})=>{const Icon=categoryIcon(category);return <div key={id} className="flex gap-2.5 rounded-lg px-2 py-2 transition hover:bg-slate-50"><Icon size={15} className="mt-0.5 shrink-0 text-emerald-700"/><div className="min-w-0 flex-1"><p className="text-[10.5px] font-bold text-slate-800">{title}</p><p className="mt-0.5 truncate text-[9.5px] text-slate-500">{message}</p><p className="mt-1 text-[8.5px] font-semibold text-slate-400">{relativeTime(createdAt)}</p></div></div>})}
+        </div>
        <Link to={admin?'/admin/notifications':'/resident/notifications'} onClick={()=>setNotificationsOpen(false)} className="block w-full border-t border-slate-100 px-4 py-2.5 text-center text-[9px] font-bold text-emerald-700 transition hover:bg-emerald-50">View all notifications</Link>
       </div>}
      </div>

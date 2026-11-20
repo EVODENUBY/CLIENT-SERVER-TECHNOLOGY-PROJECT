@@ -4,6 +4,9 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const ACCOUNT_STATUSES = ['ACTIVE', 'SUSPENDED'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
+export const KIGALI_DISTRICTS = ['Gasabo', 'Kicukiro', 'Nyarugenge'] as const;
+export type KigaliDistrict = (typeof KIGALI_DISTRICTS)[number];
+
 export const VERIFICATION_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'] as const;
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 
@@ -28,3 +31,6 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 export const PICKUP_STATUSES = ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'] as const;
 export type PickupStatus = (typeof PICKUP_STATUSES)[number];
+
+export const NOTIFICATION_CATEGORIES = ['COLLECTIONS', 'FLEET', 'RESIDENTS', 'SYSTEM'] as const;
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];

@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { scoped } from './logger';
+import { markOverduePickups } from './modules/pickups/pickups.service';
 
 const logger = scoped('bootstrap');
 
@@ -14,8 +15,16 @@ async function start(): Promise<void> {
     logger.success(`HTTP server listening on port ${env.PORT}`);
   });
 
+  const overdueTimer = setInterval(() => {
+    void markOverduePickups().catch((error: unknown) => {
+      logger.warn('overdue pickup evaluation failed', { error: String(error) });
+    });
+  }, 60_000);
+  overdueTimer.unref();
+
   const shutdown = async (signal: string): Promise<void> => {
     logger.warn(`${signal} received, shutting down`);
+    clearInterval(overdueTimer);
     server.close();
     await disconnectDatabase();
     process.exit(0);

@@ -37,7 +37,12 @@ export async function signIn(req: Request, res: Response): Promise<void> {
 }
 
 export async function signOut(_req: Request, res: Response): Promise<void> {
-  res.clearCookie(env.COOKIE_NAME, { path: '/' });
+  res.clearCookie(env.COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production',
+    path: '/'
+  });
   res.json(ok({ signedOut: true }, 'Signed out'));
 }
 

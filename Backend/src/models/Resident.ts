@@ -4,6 +4,11 @@ import { applyToJson } from './toJson';
 
 export interface IResident {
   userId: Types.ObjectId;
+  district: string | null;
+  sector: string | null;
+  cell: string | null;
+  street: string | null;
+  landmark: string | null;
   requestedZoneId: Types.ObjectId | null;
   verifiedZoneId: Types.ObjectId | null;
   verificationStatus: VerificationStatus;
@@ -17,6 +22,11 @@ export interface IResident {
 const residentSchema = new Schema<IResident>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+    district: { type: String, trim: true, default: null },
+    sector: { type: String, trim: true, default: null },
+    cell: { type: String, trim: true, default: null },
+    street: { type: String, trim: true, default: null },
+    landmark: { type: String, trim: true, default: null },
     requestedZoneId: { type: Schema.Types.ObjectId, ref: 'Zone', default: null },
     verifiedZoneId: { type: Schema.Types.ObjectId, ref: 'Zone', default: null },
     verificationStatus: {

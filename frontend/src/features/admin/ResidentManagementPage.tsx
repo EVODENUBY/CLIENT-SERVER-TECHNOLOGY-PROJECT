@@ -4,98 +4,114 @@ import {
   List,
   Mail,
   MapPinned,
-  Pencil,
-  Plus,
-  RotateCcw,
+  RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
   UserRoundCheck,
   UserRoundX,
   Users,
   X
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageTopPanel } from '../../components/layout/PageTopPanel';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import { Dialog } from '../../components/ui/Dialog';
-import { Field, Input, Select } from '../../components/ui/Field';
-import { EmptyState } from '../../components/ui/Feedback';
+import { Input, Select } from '../../components/ui/Field';
+import { EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { useToast } from '../../components/ui/Toast';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useAdminResidents, useResidentAdmin } from '../../hooks/useResidents';
+import { useAdminZones } from '../../hooks/useZones';
+import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import type { Resident, VerificationStatus } from '../../types/api';
 
-type ResidentStatus = 'Verified' | 'Pending' | 'Suspended';
+type ResidentStatus = 'Verified' | 'Pending' | 'Rejected' | 'Suspended';
 type StatusFilter = ResidentStatus | 'all';
 type ResidentSort = 'name-asc' | 'name-desc' | 'newest' | 'oldest' | 'status';
 type ResidentView = 'table' | 'board';
 
 interface ResidentRow {
+  record: Resident;
   id: string;
   name: string;
   email: string;
+  address: string;
   zone: string;
   status: ResidentStatus;
   joined: string;
 }
 
-const zoneOptions = [
-  'Central Zone',
-  'Northern Zone',
-  'Eastern Zone',
-  'Southern Zone',
-  'Western Zone',
-  'Riverside Zone',
-  'Hillview Zone',
-  'Lakeview Zone'
-];
-
-const statusOrder: ResidentStatus[] = ['Pending', 'Verified', 'Suspended'];
+const statusOrder: ResidentStatus[] = ['Pending', 'Verified', 'Rejected', 'Suspended'];
 
 const statusRank: Record<ResidentStatus, number> = {
   Pending: 0,
   Verified: 1,
-  Suspended: 2
+  Rejected: 2,
+  Suspended: 3
 };
 
 const statusPillStyles: Record<ResidentStatus, string> = {
   Verified: 'bg-green-50 text-green-800 ring-green-200',
   Pending: 'bg-amber-50 text-amber-700 ring-amber-200',
+  Rejected: 'bg-slate-100 text-slate-600 ring-slate-200',
   Suspended: 'bg-red-50 text-red-700 ring-red-200'
 };
 
 const statusDotStyles: Record<ResidentStatus, string> = {
   Verified: 'bg-green-500',
   Pending: 'bg-amber-500',
+  Rejected: 'bg-slate-400',
   Suspended: 'bg-red-500'
 };
 
-const initialRows: ResidentRow[] = [
-  { id: 'res-01', name: 'Aline Mukamana', email: 'aline.m@example.rw', zone: 'Central Zone', status: 'Verified', joined: '12 Nov 2026' },
-  { id: 'res-02', name: 'Eric Niyonsenga', email: 'eric.n@example.rw', zone: 'Northern Zone', status: 'Verified', joined: '10 Nov 2026' },
-  { id: 'res-03', name: 'Claudine Uwase', email: 'claudine.u@example.rw', zone: 'Eastern Zone', status: 'Pending', joined: '09 Nov 2026' },
-  { id: 'res-04', name: 'Patrick Habimana', email: 'patrick.h@example.rw', zone: 'Southern Zone', status: 'Verified', joined: '07 Nov 2026' },
-  { id: 'res-05', name: 'Diane Ingabire', email: 'diane.i@example.rw', zone: 'Western Zone', status: 'Pending', joined: '05 Nov 2026' },
-  { id: 'res-06', name: 'Jean Bosco', email: 'jean.b@example.rw', zone: 'Riverside Zone', status: 'Suspended', joined: '02 Nov 2026' },
-  { id: 'res-07', name: 'Sandrine Uwera', email: 'sandrine.u@example.rw', zone: 'Central Zone', status: 'Verified', joined: '29 Oct 2026' },
-  { id: 'res-08', name: 'Emmanuel Rukundo', email: 'emmanuel.r@example.rw', zone: 'Hillview Zone', status: 'Pending', joined: '27 Oct 2026' }
-];
+function getResidentStatus(resident: Resident): ResidentStatus {
+  if (resident.accountStatus === 'SUSPENDED') return 'Suspended';
+  if (resident.verificationStatus === 'VERIFIED') return 'Verified';
+  if (resident.verificationStatus === 'PENDING') return 'Pending';
+  return 'Rejected';
+}
 
-const emptyForm = {
-  name: '',
-  email: '',
-  zone: zoneOptions[0],
-  status: 'Pending' as ResidentStatus
-};
+function filterToVerificationStatus(filter: StatusFilter): VerificationStatus | undefined {
+  if (filter === 'Verified') return 'VERIFIED';
+  if (filter === 'Pending') return 'PENDING';
+  if (filter === 'Rejected') return 'REJECTED';
+  return undefined;
+}
+
+function filterToAccountStatus(filter: StatusFilter): 'ACTIVE' | 'SUSPENDED' | undefined {
+  if (filter === 'Suspended') return 'SUSPENDED';
+  return undefined;
+}
+
+function formatJoined(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value || '—';
+  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(parsed);
+}
+
+function addressLabel(resident: Resident): string {
+  return [resident.district, resident.sector, resident.cell, resident.street]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function toResidentRow(resident: Resident): ResidentRow {
+  return {
+    record: resident,
+    id: resident.id,
+    name: resident.fullName,
+    email: resident.email,
+    address: addressLabel(resident) || 'No address submitted',
+    zone: resident.zoneName || resident.verifiedZoneName || resident.requestedZoneName || 'Unassigned',
+    status: getResidentStatus(resident),
+    joined: formatJoined(resident.joined)
+  };
+}
 
 function initials(name: string) {
   return name.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
-}
-
-function todayLabel() {
-  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
 }
 
 function getStoredView(): ResidentView {
@@ -116,16 +132,28 @@ function ResidentStatusPill({ status }: { status: ResidentStatus }) {
 }
 
 export function ResidentManagementPage() {
-  const [rows, setRows] = useState<ResidentRow[]>(initialRows);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [zoneFilter, setZoneFilter] = useState('all');
   const [sort, setSort] = useState<ResidentSort>('name-asc');
   const [view, setView] = useState<ResidentView>(getStoredView);
-  const [formTarget, setFormTarget] = useState<ResidentRow | 'new' | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [deleteTarget, setDeleteTarget] = useState<ResidentRow | null>(null);
   const { showToast } = useToast();
   const query = useDebouncedValue(search.trim());
+
+  const residents = useAdminResidents({
+    q: query || undefined,
+    status: filterToVerificationStatus(filter),
+    accountStatus: filterToAccountStatus(filter),
+    zoneId: zoneFilter === 'all' ? undefined : zoneFilter,
+    limit: 100
+  });
+  const pending = useAdminResidents({ status: 'PENDING', limit: 100 });
+  const overview = useAdminResidents({ limit: 1 });
+  const verifiedSummary = useAdminResidents({ status: 'VERIFIED', limit: 1 });
+  const rejectedSummary = useAdminResidents({ status: 'REJECTED', limit: 1 });
+  const suspendedSummary = useAdminResidents({ accountStatus: 'SUSPENDED', limit: 1 });
+  const zones = useAdminZones({ limit: 100 });
+  const { verify, updateStatus } = useResidentAdmin();
 
   useEffect(() => {
     try {
@@ -135,30 +163,19 @@ export function ResidentManagementPage() {
     }
   }, [view]);
 
-  const counts = useMemo(() => ({
-    all: rows.length,
-    Verified: rows.filter((row) => row.status === 'Verified').length,
-    Pending: rows.filter((row) => row.status === 'Pending').length,
-    Suspended: rows.filter((row) => row.status === 'Suspended').length
-  }), [rows]);
+  const rows = useMemo(() => (residents.data?.items ?? []).map(toResidentRow), [residents.data?.items]);
+  const pendingRows = useMemo(
+    () => (pending.data?.items ?? []).filter((resident) => resident.verificationStatus === 'PENDING').map(toResidentRow),
+    [pending.data?.items]
+  );
 
-  const zoneCount = useMemo(() => new Set(rows.map((row) => row.zone)).size, [rows]);
-
-  const filteredRows = useMemo(() => {
-    const needle = query.toLowerCase();
-
-    return rows.filter((row) => {
-      const matchesQuery = !needle || [row.name, row.email, row.zone, row.status].some((value) => value.toLowerCase().includes(needle));
-      const matchesStatus = filter === 'all' || row.status === filter;
-      return matchesQuery && matchesStatus;
-    });
-  }, [filter, query, rows]);
+  const filteredRows = useMemo(() => rows.filter((row) => filter === 'all' || row.status === filter), [filter, rows]);
 
   const sortedRows = useMemo(() => {
     return [...filteredRows].sort((a, b) => {
       if (sort === 'name-desc') return b.name.localeCompare(a.name);
-      if (sort === 'newest') return new Date(b.joined).getTime() - new Date(a.joined).getTime();
-      if (sort === 'oldest') return new Date(a.joined).getTime() - new Date(b.joined).getTime();
+      if (sort === 'newest') return new Date(b.record.joined).getTime() - new Date(a.record.joined).getTime();
+      if (sort === 'oldest') return new Date(a.record.joined).getTime() - new Date(b.record.joined).getTime();
       if (sort === 'status') return statusRank[a.status] - statusRank[b.status];
       return a.name.localeCompare(b.name);
     });
@@ -168,84 +185,72 @@ export function ResidentManagementPage() {
     .map((status) => ({ status, rows: sortedRows.filter((row) => row.status === status) }))
     .filter((group) => group.rows.length > 0);
 
-  const pendingRows = rows.filter((row) => row.status === 'Pending');
-  const hasFilters = Boolean(query) || filter !== 'all';
+  const counts: Record<StatusFilter, number> = {
+    all: overview.data?.meta.total ?? 0,
+    Verified: verifiedSummary.data?.meta.total ?? 0,
+    Pending: pending.data?.meta.total ?? 0,
+    Rejected: rejectedSummary.data?.meta.total ?? 0,
+    Suspended: suspendedSummary.data?.meta.total ?? 0
+  };
+
+  const zoneCount = zones.data?.meta.total ?? zones.data?.items.length ?? 0;
+  const statsPending = overview.isPending || verifiedSummary.isPending || pending.isPending || rejectedSummary.isPending || suspendedSummary.isPending;
+  const statsError = overview.isError || verifiedSummary.isError || pending.isError || rejectedSummary.isError || suspendedSummary.isError;
+  const statsUnavailable = statsPending || statsError;
+  const actionPending = verify.isPending || updateStatus.isPending;
+  const refreshing = residents.isFetching || pending.isFetching || overview.isFetching || verifiedSummary.isFetching || rejectedSummary.isFetching || suspendedSummary.isFetching || zones.isFetching;
+  const hasFilters = Boolean(query) || filter !== 'all' || zoneFilter !== 'all';
 
   const clearFilters = () => {
     setSearch('');
     setFilter('all');
+    setZoneFilter('all');
   };
 
-  const openCreate = () => {
-    setFormTarget('new');
-    setForm(emptyForm);
+  const refresh = () => {
+    void residents.refetch();
+    void pending.refetch();
+    void overview.refetch();
+    void verifiedSummary.refetch();
+    void rejectedSummary.refetch();
+    void suspendedSummary.refetch();
+    void zones.refetch();
   };
 
-  const openEdit = (row: ResidentRow) => {
-    setFormTarget(row);
-    setForm({ name: row.name, email: row.email, zone: row.zone, status: row.status });
-  };
-
-  const closeForm = () => {
-    setFormTarget(null);
-    setForm(emptyForm);
-  };
-
-  const saveResident = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = form.name.trim();
-    const email = form.email.trim().toLowerCase();
-
-    if (!name || !email || !form.zone) {
-      showToast('Name, email, and zone are required.', 'danger');
-      return;
+  const runAction = async (action: () => Promise<unknown>, message: string, tone: 'success' | 'info' | 'danger' = 'success') => {
+    try {
+      await action();
+      showToast(message, tone);
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
     }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showToast('Enter a valid email address.', 'danger');
-      return;
-    }
-
-    const duplicate = rows.some((row) => row.email.toLowerCase() === email && row.id !== (formTarget === 'new' ? null : formTarget?.id));
-    if (duplicate) {
-      showToast('A resident with this email already exists.', 'danger');
-      return;
-    }
-
-    if (formTarget === 'new') {
-      setRows((previous) => [...previous, { id: `res-${Date.now()}`, name, email, zone: form.zone, status: form.status, joined: todayLabel() }]);
-      showToast(`${name} added to the resident directory.`, 'success');
-    } else if (formTarget) {
-      setRows((previous) => previous.map((row) => (row.id === formTarget.id ? { ...row, name, email, zone: form.zone, status: form.status } : row)));
-      showToast(`${name} updated.`, 'success');
-    }
-
-    closeForm();
   };
 
-  const setStatus = (row: ResidentRow, status: ResidentStatus, message: string, tone: 'success' | 'info' | 'danger' = 'success') => {
-    setRows((previous) => previous.map((item) => (item.id === row.id ? { ...item, status } : item)));
-    showToast(message, tone);
-  };
+  const approve = (row: ResidentRow) => runAction(
+    () => verify.mutateAsync({
+      id: row.id,
+      status: 'VERIFIED',
+      ...(row.record.requestedZoneId ? { zoneId: row.record.requestedZoneId } : {})
+    }),
+    `${row.name} is now verified.`
+  );
 
-  const verify = (row: ResidentRow) => setStatus(row, 'Verified', `${row.name} is now verified.`);
-  const suspend = (row: ResidentRow) => setStatus(row, 'Suspended', `${row.name} access suspended.`, 'danger');
-  const restore = (row: ResidentRow) => setStatus(row, 'Verified', `${row.name} access restored.`, 'info');
+  const reject = (row: ResidentRow) => runAction(
+    () => verify.mutateAsync({ id: row.id, status: 'REJECTED' }),
+    `${row.name} verification rejected.`,
+    'info'
+  );
 
-  const handleDelete = () => {
-    if (!deleteTarget) return;
-    setRows((previous) => previous.filter((row) => row.id !== deleteTarget.id));
-    showToast(`${deleteTarget.name} removed from the directory.`, 'danger');
-    setDeleteTarget(null);
-  };
+  const suspend = (row: ResidentRow) => runAction(
+    () => updateStatus.mutateAsync({ id: row.id, accountStatus: 'SUSPENDED' }),
+    `${row.name} access suspended.`,
+    'danger'
+  );
 
-  const resetDirectory = () => {
-    setRows(initialRows.map((row) => ({ ...row })));
-    setFormTarget(null);
-    setDeleteTarget(null);
-    clearFilters();
-    showToast('Resident directory reset to baseline.', 'info');
-  };
+  const restore = (row: ResidentRow) => runAction(
+    () => updateStatus.mutateAsync({ id: row.id, accountStatus: 'ACTIVE' }),
+    `${row.name} access restored.`
+  );
 
   const secondaryLinkClass = 'inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-bold text-ink-muted transition hover:border-emerald-200 hover:text-emerald-800';
 
@@ -257,15 +262,11 @@ export function ResidentManagementPage() {
         description="Review verification requests and keep zone assignments accurate."
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={resetDirectory}>
-              <RotateCcw size={14} />
-              Reset
+            <Button size="sm" variant="secondary" onClick={refresh} disabled={refreshing}>
+              <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
+              Refresh
             </Button>
             <Link to="/admin/zones" className={secondaryLinkClass}><MapPinned size={14} /> Zone directory</Link>
-            <Button size="sm" onClick={openCreate}>
-              <Plus size={14} />
-              Add resident
-            </Button>
           </>
         }
       >
@@ -275,8 +276,8 @@ export function ResidentManagementPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><Users className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Registered</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.all}</p>
-                <p className="mt-0.5 text-[10px] text-ink-muted">Across {zoneCount} service zones</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{statsUnavailable ? '—' : counts.all}</p>
+                <p className="mt-0.5 text-[10px] text-ink-muted">{zones.isPending || zones.isError ? 'Loading service zones' : `Across ${zoneCount} service zones`}</p>
               </div>
             </CardBody>
           </Card>
@@ -285,7 +286,7 @@ export function ResidentManagementPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200"><UserRoundCheck className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Verified</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Verified}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{statsUnavailable ? '—' : counts.Verified}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Zone access confirmed</p>
               </div>
             </CardBody>
@@ -295,7 +296,7 @@ export function ResidentManagementPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-200"><ShieldCheck className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Pending review</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Pending}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{statsUnavailable ? '—' : counts.Pending}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Awaiting verification</p>
               </div>
             </CardBody>
@@ -305,7 +306,7 @@ export function ResidentManagementPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700 ring-1 ring-red-200"><UserRoundX className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Suspended</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Suspended}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{statsUnavailable ? '—' : counts.Suspended}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Access restricted</p>
               </div>
             </CardBody>
@@ -330,7 +331,7 @@ export function ResidentManagementPage() {
                   )}
                 >
                   {item === 'all' ? 'All residents' : item}
-                  <span className={cn('rounded px-1.5 py-0.5 text-[9px]', filter === item ? 'bg-white/20' : 'bg-surface')}>{counts[item]}</span>
+                  <span className={cn('rounded px-1.5 py-0.5 text-[9px]', filter === item ? 'bg-white/20' : 'bg-surface')}>{statsUnavailable ? '—' : counts[item]}</span>
                 </button>
               ))}
             </div>
@@ -350,6 +351,10 @@ export function ResidentManagementPage() {
                   </button>
                 )}
               </div>
+              <Select aria-label="Filter by zone" className="w-[132px] py-2 text-xs" value={zoneFilter} onChange={(event) => setZoneFilter(event.target.value)}>
+                <option value="all">All zones</option>
+                {zones.data?.items.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+              </Select>
               <Select aria-label="Sort residents" className="w-[132px] py-2 text-xs" value={sort} onChange={(event) => setSort(event.target.value as ResidentSort)}>
                 <option value="name-asc">Name A–Z</option>
                 <option value="name-desc">Name Z–A</option>
@@ -369,7 +374,17 @@ export function ResidentManagementPage() {
           </div>
 
           <CardBody className="p-0">
-            {sortedRows.length === 0 ? (
+            {residents.isPending ? (
+              <div className="p-4">
+                {view === 'table' ? (
+                  <div className="space-y-3">{Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-12 w-full" />)}</div>
+                ) : (
+                  <div className="grid gap-3 lg:grid-cols-2">{Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-28 w-full" />)}</div>
+                )}
+              </div>
+            ) : residents.isError ? (
+              <ErrorState message={errorMessage(residents.error)} onRetry={() => void residents.refetch()} />
+            ) : sortedRows.length === 0 ? (
               <EmptyState
                 title="No residents match"
                 description="Try a different status, search term, or clear the filters."
@@ -399,32 +414,33 @@ export function ResidentManagementPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 text-[11px] text-ink-muted">{row.zone}</td>
+                        <td className="px-3 py-2.5 text-[11px] text-ink-muted">
+                          <p className="font-semibold text-ink">{row.zone}</p>
+                          <p className="mt-0.5 text-[9px] text-ink-muted">{row.address}</p>
+                        </td>
                         <td className="px-3 py-2.5"><ResidentStatusPill status={row.status} /></td>
                         <td className="px-3 py-2.5 text-[10px] text-ink-muted">{row.joined}</td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center justify-end gap-0.5">
-                            <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Edit ${row.name}`} title={`Edit ${row.name}`} onClick={() => openEdit(row)}>
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
                             {row.status === 'Pending' && (
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Verify ${row.name}`} title="Verify resident" onClick={() => verify(row)}>
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <>
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Verify ${row.name}`} title="Verify resident" onClick={() => approve(row)} disabled={actionPending}>
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Reject ${row.name}`} title="Reject verification" onClick={() => reject(row)} disabled={actionPending}>
+                                  <X className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
-                            {row.status === 'Suspended' && (
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-blue-600 hover:bg-blue-50 hover:text-blue-700" aria-label={`Restore ${row.name}`} title="Restore access" onClick={() => restore(row)}>
+                            {row.status === 'Suspended' ? (
+                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-blue-600 hover:bg-blue-50 hover:text-blue-700" aria-label={`Restore ${row.name}`} title="Restore access" onClick={() => restore(row)} disabled={actionPending}>
                                 <UserRoundCheck className="h-3.5 w-3.5" />
                               </Button>
-                            )}
-                            {row.status !== 'Suspended' && (
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Suspend ${row.name}`} title="Suspend access" onClick={() => suspend(row)}>
+                            ) : (
+                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Suspend ${row.name}`} title="Suspend access" onClick={() => suspend(row)} disabled={actionPending}>
                                 <UserRoundX className="h-3.5 w-3.5" />
                               </Button>
                             )}
-                            <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${row.name}`} title="Delete resident" onClick={() => setDeleteTarget(row)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -453,17 +469,25 @@ export function ResidentManagementPage() {
                           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
                             <span className="truncate text-[9px] font-semibold text-ink-muted">{row.zone} · {row.joined}</span>
                             <div className="flex items-center gap-0.5">
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Edit ${row.name}`} title={`Edit ${row.name}`} onClick={() => openEdit(row)}>
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
                               {row.status === 'Pending' && (
-                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Verify ${row.name}`} title="Verify resident" onClick={() => verify(row)}>
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                <>
+                                  <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Verify ${row.name}`} title="Verify resident" onClick={() => approve(row)} disabled={actionPending}>
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Reject ${row.name}`} title="Reject verification" onClick={() => reject(row)} disabled={actionPending}>
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
+                              {row.status === 'Suspended' ? (
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-blue-600 hover:bg-blue-50 hover:text-blue-700" aria-label={`Restore ${row.name}`} title="Restore access" onClick={() => restore(row)} disabled={actionPending}>
+                                  <UserRoundCheck className="h-3.5 w-3.5" />
+                                </Button>
+                              ) : (
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Suspend ${row.name}`} title="Suspend access" onClick={() => suspend(row)} disabled={actionPending}>
+                                  <UserRoundX className="h-3.5 w-3.5" />
                                 </Button>
                               )}
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${row.name}`} title="Delete resident" onClick={() => setDeleteTarget(row)}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
                             </div>
                           </div>
                         </article>
@@ -480,20 +504,31 @@ export function ResidentManagementPage() {
           <CardHeader title="Verification queue" description="Residents waiting for zone approval" />
           <CardBody>
             <div className="flex items-end justify-between">
-              <p className="text-4xl font-extrabold tracking-tight text-ink">{pendingRows.length}</p>
+              <p className="text-4xl font-extrabold tracking-tight text-ink">{statsUnavailable ? '—' : counts.Pending}</p>
               <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200">Needs review</span>
             </div>
             <div className="mt-5 space-y-3">
-              {pendingRows.length === 0 ? (
+              {pending.isPending ? (
+                <div className="space-y-3">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-12 w-full" />)}</div>
+              ) : pending.isError ? (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-3">
+                  <p className="text-[11px] font-semibold text-red-700">{errorMessage(pending.error)}</p>
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={() => void pending.refetch()}>Retry</Button>
+                </div>
+              ) : pendingRows.length === 0 ? (
                 <p className="rounded-xl border border-line bg-canvas px-3 py-4 text-xs text-ink-muted">No residents are waiting for verification.</p>
               ) : pendingRows.map((row) => (
                 <div key={row.id} className="flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-[10px] font-extrabold text-emerald-800 shadow-sm">{initials(row.name)}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-bold text-ink">{row.name}</p>
+                    <p className="truncate text-[10px] font-semibold text-ink-muted">{row.address}</p>
                     <p className="truncate text-[10px] text-ink-muted">{row.zone}</p>
                   </div>
-                  <Button size="sm" variant="secondary" className="px-2 py-1 text-[10px]" onClick={() => verify(row)}>Approve</Button>
+                  <Button size="sm" variant="secondary" className="px-2 py-1 text-[10px]" onClick={() => approve(row)} disabled={actionPending}>Approve</Button>
+                  <Button size="sm" variant="ghost" className="px-1.5 py-1 text-[10px] text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Reject ${row.name}`} title="Reject verification" onClick={() => reject(row)} disabled={actionPending}>
+                    <X className="h-3 w-3" />
+                  </Button>
                 </div>
               ))}
             </div>
@@ -501,53 +536,6 @@ export function ResidentManagementPage() {
           </CardBody>
         </Card>
       </div>
-
-      <Dialog
-        open={formTarget !== null}
-        title={formTarget === 'new' ? 'Add resident' : 'Edit resident'}
-        description={formTarget === 'new' ? 'Create a resident account and assign a service zone.' : 'Update resident details and access status.'}
-        onClose={closeForm}
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeForm}>Cancel</Button>
-            <Button type="submit" form="resident-form">{formTarget === 'new' ? 'Add resident' : 'Save changes'}</Button>
-          </>
-        }
-      >
-        <form id="resident-form" onSubmit={saveResident} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full name" htmlFor="resident-name">
-            <Input id="resident-name" required value={form.name} onChange={(event) => setForm((previous) => ({ ...previous, name: event.target.value }))} />
-          </Field>
-          <Field label="Email address" htmlFor="resident-email">
-            <Input id="resident-email" type="email" required value={form.email} onChange={(event) => setForm((previous) => ({ ...previous, email: event.target.value }))} />
-          </Field>
-          <Field label="Service zone" htmlFor="resident-zone">
-            <Select id="resident-zone" value={form.zone} onChange={(event) => setForm((previous) => ({ ...previous, zone: event.target.value }))}>
-              {zoneOptions.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-            </Select>
-          </Field>
-          <Field label="Status" htmlFor="resident-status">
-            <Select id="resident-status" value={form.status} onChange={(event) => setForm((previous) => ({ ...previous, status: event.target.value as ResidentStatus }))}>
-              {statusOrder.map((status) => <option key={status} value={status}>{status}</option>)}
-            </Select>
-          </Field>
-        </form>
-      </Dialog>
-
-      <Dialog
-        open={deleteTarget !== null}
-        title="Delete resident"
-        description={`Remove ${deleteTarget?.name ?? 'this resident'} from the directory? This cannot be undone.`}
-        onClose={() => setDeleteTarget(null)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button variant="danger" onClick={handleDelete}>Delete resident</Button>
-          </>
-        }
-      >
-        <p className="text-sm leading-6 text-ink-muted">Their account will disappear from the directory, verification queue, and all resident views.</p>
-      </Dialog>
     </div>
   );
 }

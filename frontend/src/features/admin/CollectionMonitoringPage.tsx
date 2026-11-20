@@ -8,6 +8,7 @@ import {
   List,
   MapPinned,
   Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -21,79 +22,80 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Dialog } from '../../components/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../components/ui/Field';
-import { EmptyState } from '../../components/ui/Feedback';
+import { EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { useToast } from '../../components/ui/Toast';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { usePickupAdmin, usePickups } from '../../hooks/usePickups';
+import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import type { Pickup, PickupStatus } from '../../types/api';
 
-type CollectionStatus = 'Completed' | 'In progress' | 'Pending' | 'Missed';
+type CollectionStatus = PickupStatus;
 type StatusFilter = CollectionStatus | 'all';
 type CollectionSort = 'time-asc' | 'time-desc' | 'zone-asc' | 'status-asc' | 'updated-desc';
 type CollectionView = 'table' | 'board';
 
-interface CollectionRow {
-  id: string;
-  zone: string;
-  truck: string;
-  time: string;
-  status: CollectionStatus;
-  updated: string;
-  crew: string;
-  note: string;
-}
+const statusLabels: Record<CollectionStatus, string> = {
+  PENDING: 'Pending',
+  COMPLETED: 'Completed',
+  MISSED: 'Missed',
+  CANCELLED: 'Cancelled'
+};
 
-const statusOrder: CollectionStatus[] = ['In progress', 'Pending', 'Completed', 'Missed'];
+const statusOrder: CollectionStatus[] = ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'];
 
 const statusRank: Record<CollectionStatus, number> = {
-  'In progress': 0,
-  Pending: 1,
-  Completed: 2,
-  Missed: 3
+  PENDING: 0,
+  COMPLETED: 1,
+  MISSED: 2,
+  CANCELLED: 3
 };
 
 const statusPillStyles: Record<CollectionStatus, string> = {
-  Completed: 'bg-green-50 text-green-800 ring-green-200',
-  'In progress': 'bg-blue-50 text-blue-700 ring-blue-200',
-  Pending: 'bg-amber-50 text-amber-700 ring-amber-200',
-  Missed: 'bg-red-50 text-red-700 ring-red-200'
+  PENDING: 'bg-amber-50 text-amber-700 ring-amber-200',
+  COMPLETED: 'bg-green-50 text-green-800 ring-green-200',
+  MISSED: 'bg-red-50 text-red-700 ring-red-200',
+  CANCELLED: 'bg-slate-100 text-slate-600 ring-slate-200'
 };
 
 const statusDotStyles: Record<CollectionStatus, string> = {
-  Completed: 'bg-green-500',
-  'In progress': 'bg-blue-500',
-  Pending: 'bg-amber-500',
-  Missed: 'bg-red-500'
+  PENDING: 'bg-amber-500',
+  COMPLETED: 'bg-green-500',
+  MISSED: 'bg-red-500',
+  CANCELLED: 'bg-slate-400'
 };
-
-const initialRows: CollectionRow[] = [
-  { id: 'col-01', zone: 'Central Zone', truck: 'PWCS-01', time: '08:00 AM', status: 'Completed', updated: '09:12 AM', crew: 'Team A', note: 'Route cleared on schedule.' },
-  { id: 'col-02', zone: 'Northern Zone', truck: 'PWCS-04', time: '09:00 AM', status: 'Completed', updated: '10:04 AM', crew: 'Team B', note: 'All containers collected.' },
-  { id: 'col-03', zone: 'Eastern Zone', truck: 'PWCS-07', time: '08:30 AM', status: 'Completed', updated: '09:48 AM', crew: 'Team C', note: 'No access issues reported.' },
-  { id: 'col-04', zone: 'Southern Zone', truck: 'PWCS-09', time: '09:00 AM', status: 'Completed', updated: '10:21 AM', crew: 'Team A', note: 'Collection confirmed by crew.' },
-  { id: 'col-05', zone: 'Western Zone', truck: 'PWCS-02', time: '10:00 AM', status: 'In progress', updated: '10:36 AM', crew: 'Team D', note: 'Crew currently on route.' },
-  { id: 'col-06', zone: 'Riverside Zone', truck: 'PWCS-05', time: '10:30 AM', status: 'In progress', updated: '10:42 AM', crew: 'Team B', note: 'Two stops remaining.' },
-  { id: 'col-07', zone: 'Hillview Zone', truck: 'PWCS-03', time: '11:00 AM', status: 'Pending', updated: 'Not started', crew: 'Team C', note: 'Awaiting dispatch window.' },
-  { id: 'col-08', zone: 'Lakeview Zone', truck: 'PWCS-08', time: '11:30 AM', status: 'Missed', updated: '10:15 AM', crew: 'Team D', note: 'Truck unavailable at dispatch.' }
-];
 
 const emptyEditForm = {
-  truck: '',
-  crew: '',
-  status: 'Pending' as CollectionStatus,
-  note: ''
+  status: 'PENDING' as CollectionStatus,
+  reason: ''
 };
 
-function timeToMinutes(value: string) {
-  const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-  if (!match) return 0;
+function timeToMinutes(value: string | null) {
+  if (!value) return Number.MAX_SAFE_INTEGER;
+  const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!match) return Number.MAX_SAFE_INTEGER;
 
-  let hour = Number(match[1]) % 12;
-  if (match[3].toUpperCase() === 'PM') hour += 12;
+  const meridiem = match[3]?.toUpperCase();
+  let hour = Number(match[1]);
+  if (meridiem === 'AM') hour = hour % 12;
+  if (meridiem === 'PM') hour = (hour % 12) + 12;
   return hour * 60 + Number(match[2]);
 }
 
-function nowLabel() {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
+function formatTime(value: string | null) {
+  if (!value) return '—';
+  const match = value.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return value;
+
+  const hour = Number(match[1]);
+  return `${String(hour % 12 || 12).padStart(2, '0')}:${match[2]} ${hour >= 12 ? 'PM' : 'AM'}`;
+}
+
+function formatUpdate(value: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true }).format(date);
 }
 
 function getStoredView(): CollectionView {
@@ -108,22 +110,35 @@ function CollectionStatusPill({ status }: { status: CollectionStatus }) {
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-bold ring-1 ring-inset', statusPillStyles[status])}>
       <i className={cn('h-1.5 w-1.5 rounded-full', statusDotStyles[status])} />
-      {status}
+      {statusLabels[status]}
     </span>
   );
 }
 
 export function CollectionMonitoringPage() {
-  const [rows, setRows] = useState<CollectionRow[]>(initialRows);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [sort, setSort] = useState<CollectionSort>('time-asc');
   const [view, setView] = useState<CollectionView>(getStoredView);
-  const [editTarget, setEditTarget] = useState<CollectionRow | null>(null);
+  const [editTarget, setEditTarget] = useState<Pickup | null>(null);
   const [editForm, setEditForm] = useState(emptyEditForm);
-  const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
   const { showToast } = useToast();
   const query = useDebouncedValue(search.trim());
+  const today = new Date().toISOString().slice(0, 10);
+
+  const pickups = usePickups({
+    q: query || undefined,
+    status: filter === 'all' ? undefined : filter,
+    from: today,
+    to: today,
+    limit: 100
+  });
+  const allPickups = usePickups({ q: query || undefined, from: today, to: today, limit: 1 });
+  const pendingPickups = usePickups({ q: query || undefined, status: 'PENDING', from: today, to: today, limit: 1 });
+  const completedPickups = usePickups({ q: query || undefined, status: 'COMPLETED', from: today, to: today, limit: 1 });
+  const missedPickups = usePickups({ q: query || undefined, status: 'MISSED', from: today, to: today, limit: 3 });
+  const cancelledPickups = usePickups({ q: query || undefined, status: 'CANCELLED', from: today, to: today, limit: 1 });
+  const { updateStatus, generate } = usePickupAdmin();
 
   useEffect(() => {
     try {
@@ -133,36 +148,30 @@ export function CollectionMonitoringPage() {
     }
   }, [view]);
 
-  const counts = useMemo(() => ({
-    all: rows.length,
-    Completed: rows.filter((row) => row.status === 'Completed').length,
-    'In progress': rows.filter((row) => row.status === 'In progress').length,
-    Pending: rows.filter((row) => row.status === 'Pending').length,
-    Missed: rows.filter((row) => row.status === 'Missed').length
-  }), [rows]);
-
-  const progress = rows.length ? Math.round((counts.Completed / rows.length) * 100) : 0;
-  const exceptions = rows.filter((row) => row.status === 'Missed');
-
-  const filteredRows = useMemo(() => {
-    const needle = query.toLowerCase();
-
-    return rows.filter((row) => {
-      const matchesQuery = !needle || [row.zone, row.truck, row.crew, row.status, row.time, row.note].some((value) => value.toLowerCase().includes(needle));
-      const matchesStatus = filter === 'all' || row.status === filter;
-      return matchesQuery && matchesStatus;
-    });
-  }, [filter, query, rows]);
+  const rows = pickups.data?.items ?? [];
+  const exceptions = missedPickups.data?.items ?? [];
+  const counts = {
+    all: allPickups.data?.meta.total ?? 0,
+    PENDING: pendingPickups.data?.meta.total ?? 0,
+    COMPLETED: completedPickups.data?.meta.total ?? 0,
+    MISSED: missedPickups.data?.meta.total ?? 0,
+    CANCELLED: cancelledPickups.data?.meta.total ?? 0
+  };
+  const statsPending = allPickups.isPending || pendingPickups.isPending || completedPickups.isPending || missedPickups.isPending || cancelledPickups.isPending;
+  const statsError = allPickups.isError || pendingPickups.isError || completedPickups.isError || missedPickups.isError || cancelledPickups.isError;
+  const showStats = !statsPending && !statsError;
+  const progress = counts.all ? Math.round((counts.COMPLETED / counts.all) * 100) : 0;
+  const refetching = pickups.isFetching || allPickups.isFetching || pendingPickups.isFetching || completedPickups.isFetching || missedPickups.isFetching || cancelledPickups.isFetching;
 
   const sortedRows = useMemo(() => {
-    return [...filteredRows].sort((a, b) => {
-      if (sort === 'time-desc') return timeToMinutes(b.time) - timeToMinutes(a.time);
-      if (sort === 'zone-asc') return a.zone.localeCompare(b.zone);
+    return [...rows].sort((a, b) => {
+      if (sort === 'time-desc') return timeToMinutes(b.collectionTime) - timeToMinutes(a.collectionTime);
+      if (sort === 'zone-asc') return a.zoneName.localeCompare(b.zoneName);
       if (sort === 'status-asc') return statusRank[a.status] - statusRank[b.status];
-      if (sort === 'updated-desc') return b.updated.localeCompare(a.updated);
-      return timeToMinutes(a.time) - timeToMinutes(b.time);
+      if (sort === 'updated-desc') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      return timeToMinutes(a.collectionTime) - timeToMinutes(b.collectionTime);
     });
-  }, [filteredRows, sort]);
+  }, [rows, sort]);
 
   const groupedRows = statusOrder
     .map((status) => ({ status, rows: sortedRows.filter((row) => row.status === status) }))
@@ -175,46 +184,35 @@ export function CollectionMonitoringPage() {
     setFilter('all');
   };
 
-  const applyStatus = (row: CollectionRow, status: CollectionStatus, message: string, tone: 'success' | 'info' | 'danger' = 'success') => {
-    setRows((previous) => previous.map((item) => (
-      item.id === row.id ? { ...item, status, updated: nowLabel() } : item
-    )));
-    showToast(message, tone);
+  const updatePickupStatus = (pickup: Pickup, status: CollectionStatus) => {
+    updateStatus.mutate(
+      { id: pickup.id, status },
+      {
+        onSuccess: () => showToast(`${pickup.zoneName} marked ${statusLabels[status].toLowerCase()}.`, 'success'),
+        onError: (error) => showToast(errorMessage(error), 'danger')
+      }
+    );
   };
 
-  const advanceStatus = (row: CollectionRow) => {
-    if (row.status === 'Completed') return;
-
-    if (row.status === 'Missed') {
-      applyStatus(row, 'In progress', `${row.zone} recovered and back on route.`, 'info');
-      return;
-    }
-
-    const next: CollectionStatus = row.status === 'Pending' ? 'In progress' : 'Completed';
-    applyStatus(row, next, `${row.zone} marked ${next.toLowerCase()}.`);
+  const refresh = () => {
+    void pickups.refetch();
+    void allPickups.refetch();
+    void pendingPickups.refetch();
+    void completedPickups.refetch();
+    void missedPickups.refetch();
+    void cancelledPickups.refetch();
   };
 
-  const markMissed = (row: CollectionRow) => {
-    applyStatus(row, 'Missed', `${row.zone} flagged as missed.`, 'danger');
+  const handleGenerate = () => {
+    generate.mutate(undefined, {
+      onSuccess: (result) => showToast(`${result.data.generated} pickup${result.data.generated === 1 ? '' : 's'} generated.`, 'success'),
+      onError: (error) => showToast(errorMessage(error), 'danger')
+    });
   };
 
-  const refreshBoard = () => {
-    const stamp = nowLabel();
-    setRefreshedAt(stamp);
-    showToast('Live collection board refreshed.', 'info');
-  };
-
-  const resetBoard = () => {
-    setRows(initialRows.map((row) => ({ ...row })));
-    setRefreshedAt(null);
-    setEditTarget(null);
-    clearFilters();
-    showToast('Collection board reset to today’s baseline.', 'info');
-  };
-
-  const openEdit = (row: CollectionRow) => {
-    setEditTarget(row);
-    setEditForm({ truck: row.truck, crew: row.crew, status: row.status, note: row.note });
+  const openEdit = (pickup: Pickup) => {
+    setEditTarget(pickup);
+    setEditForm({ status: pickup.status, reason: pickup.statusReason ?? '' });
   };
 
   const closeEdit = () => {
@@ -226,20 +224,17 @@ export function CollectionMonitoringPage() {
     event.preventDefault();
     if (!editTarget) return;
 
-    const truck = editForm.truck.trim();
-    const crew = editForm.crew.trim();
-    if (!truck || !crew) {
-      showToast('Truck and crew are required.', 'danger');
-      return;
-    }
-
-    setRows((previous) => previous.map((row) => (
-      row.id === editTarget.id
-        ? { ...row, truck, crew, status: editForm.status, note: editForm.note.trim() || 'Field update recorded.', updated: nowLabel() }
-        : row
-    )));
-    showToast(`${editTarget.zone} update saved.`, 'success');
-    closeEdit();
+    const reason = editForm.reason.trim();
+    updateStatus.mutate(
+      { id: editTarget.id, status: editForm.status, reason: reason || null },
+      {
+        onSuccess: () => {
+          showToast(`${editTarget.zoneName} update saved.`, 'success');
+          closeEdit();
+        },
+        onError: (error) => showToast(errorMessage(error), 'danger')
+      }
+    );
   };
 
   const secondaryLinkClass = 'inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-bold text-ink-muted transition hover:border-emerald-200 hover:text-emerald-800';
@@ -253,13 +248,13 @@ export function CollectionMonitoringPage() {
         description="Track today's pickups, exceptions, and route completion in real time."
         actions={
           <>
-            <Button size="sm" variant="secondary" onClick={refreshBoard}>
-              <RefreshCw size={14} />
+            <Button size="sm" variant="secondary" onClick={refresh} disabled={refetching}>
+              <RefreshCw size={14} className={cn(refetching && 'animate-spin')} />
               Refresh
             </Button>
-            <Button size="sm" variant="ghost" onClick={resetBoard}>
-              <RotateCcw size={14} />
-              Reset
+            <Button size="sm" onClick={handleGenerate} loading={generate.isPending}>
+              <Plus size={14} />
+              Generate pickups
             </Button>
             <Link to="/admin/schedules" className={secondaryLinkClass}><Clock3 size={14} /> Schedules</Link>
             <Link to="/admin/trucks" className={primaryLinkClass}><Truck size={14} /> Fleet</Link>
@@ -272,18 +267,18 @@ export function CollectionMonitoringPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><CheckCircle2 className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Completed</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Completed}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{showStats ? counts.COMPLETED : '—'}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Routes cleared today</p>
               </div>
             </CardBody>
           </Card>
           <Card>
             <CardBody padded={false} className="flex items-start gap-3 p-4">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-200"><Activity className="h-5 w-5" /></span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-slate-200"><X className="h-5 w-5" /></span>
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">In progress</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts['In progress']}</p>
-                <p className="mt-0.5 text-[10px] text-ink-muted">Crews currently active</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Cancelled</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{showStats ? counts.CANCELLED : '—'}</p>
+                <p className="mt-0.5 text-[10px] text-ink-muted">Routes called off</p>
               </div>
             </CardBody>
           </Card>
@@ -292,7 +287,7 @@ export function CollectionMonitoringPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-200"><Clock3 className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Pending</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Pending}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{showStats ? counts.PENDING : '—'}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Awaiting dispatch</p>
               </div>
             </CardBody>
@@ -302,7 +297,7 @@ export function CollectionMonitoringPage() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700 ring-1 ring-red-200"><AlertCircle className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Missed</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink">{counts.Missed}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink">{showStats ? counts.MISSED : '—'}</p>
                 <p className="mt-0.5 text-[10px] text-ink-muted">Needs attention</p>
               </div>
             </CardBody>
@@ -314,7 +309,7 @@ export function CollectionMonitoringPage() {
         <Card className="overflow-hidden">
           <CardHeader
             title="Today's pickups"
-            description={`Route status and latest field updates${refreshedAt ? ` · refreshed ${refreshedAt}` : ''}`}
+            description="Route status and latest field updates"
             action={<span className="inline-flex items-center gap-2 rounded-full bg-green-50 px-3 py-1.5 text-[10px] font-bold text-green-800 ring-1 ring-green-200"><Activity size={13} /> Live board</span>}
           />
 
@@ -330,8 +325,8 @@ export function CollectionMonitoringPage() {
                     filter === item ? 'bg-emerald-700 text-white' : 'bg-canvas text-ink-muted ring-1 ring-line hover:text-ink'
                   )}
                 >
-                  {item === 'all' ? 'All routes' : item}
-                  <span className={cn('rounded px-1.5 py-0.5 text-[9px]', filter === item ? 'bg-white/20' : 'bg-surface')}>{counts[item]}</span>
+                  {item === 'all' ? 'All routes' : statusLabels[item]}
+                  <span className={cn('rounded px-1.5 py-0.5 text-[9px]', filter === item ? 'bg-white/20' : 'bg-surface')}>{showStats ? counts[item] : '—'}</span>
                 </button>
               ))}
             </div>
@@ -370,7 +365,21 @@ export function CollectionMonitoringPage() {
           </div>
 
           <CardBody className="p-0">
-            {sortedRows.length === 0 ? (
+            {pickups.isPending ? (
+              <div className="p-4">
+                {view === 'table' ? (
+                  <div className="space-y-3">
+                    {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-12 w-full" />)}
+                  </div>
+                ) : (
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-32 w-full" />)}
+                  </div>
+                )}
+              </div>
+            ) : pickups.isError ? (
+              <ErrorState message={errorMessage(pickups.error)} onRetry={() => void pickups.refetch()} />
+            ) : sortedRows.length === 0 ? (
               <EmptyState
                 title="No routes match"
                 description="Try a different status, search term, or clear the filters."
@@ -396,48 +405,41 @@ export function CollectionMonitoringPage() {
                           <div className="flex items-center gap-2">
                             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><MapPinned className="h-3.5 w-3.5" /></span>
                             <div className="min-w-0">
-                              <p className="truncate font-bold text-ink">{row.zone}</p>
-                              <p className="mt-0.5 max-w-[180px] truncate text-[9px] text-ink-muted" title={row.note}>{row.note}</p>
+                              <p className="truncate font-bold text-ink">{row.zoneName}</p>
+                              <p className="mt-0.5 max-w-[180px] truncate text-[9px] text-ink-muted" title={row.statusReason ?? ''}>{row.statusReason ?? 'No status reason recorded.'}</p>
                             </div>
                           </div>
                         </td>
                         <td className="px-3 py-2.5">
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truck}</span>
-                          <p className="mt-0.5 text-[9px] text-ink-muted">{row.crew}</p>
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truckCode}</span>
+                          <p className="mt-0.5 text-[9px] text-ink-muted">{row.truckName ?? 'Fleet vehicle'}</p>
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-ink">{row.time}</td>
+                        <td className="px-3 py-2.5 font-semibold text-ink">{formatTime(row.collectionTime)}</td>
                         <td className="px-3 py-2.5"><CollectionStatusPill status={row.status} /></td>
-                        <td className="px-3 py-2.5 text-[10px] text-ink-muted">{row.updated}</td>
+                        <td className="px-3 py-2.5 text-[10px] text-ink-muted">{formatUpdate(row.updatedAt)}</td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center justify-end gap-0.5">
-                            <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Update ${row.zone}`} title={`Update ${row.zone}`} onClick={() => openEdit(row)}>
+                            <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Update ${row.zoneName}`} title={`Update ${row.zoneName}`} onClick={() => openEdit(row)}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
-                            {row.status !== 'Completed' && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800"
-                                aria-label={`${row.status === 'Missed' ? 'Recover' : 'Advance'} ${row.zone}`}
-                                title={row.status === 'Missed' ? 'Recover route' : 'Advance status'}
-                                onClick={() => advanceStatus(row)}
-                              >
-                                <ArrowRight className="h-3.5 w-3.5" />
+                            {row.status === 'PENDING' ? (
+                              <>
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Complete ${row.zoneName}`} title="Complete" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'COMPLETED')}>
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Mark ${row.zoneName} missed`} title="Mark missed" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'MISSED')}>
+                                  <AlertCircle className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" aria-label={`Cancel ${row.zoneName}`} title="Cancel" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'CANCELLED')}>
+                                  <X className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
+                            ) : (
+                              <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Reopen ${row.zoneName}`} title="Reopen" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'PENDING')}>
+                                <RotateCcw className="h-3.5 w-3.5" />
                               </Button>
                             )}
-                            {(row.status === 'Pending' || row.status === 'In progress') && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                aria-label={`Mark ${row.zone} missed`}
-                                title="Mark missed"
-                                onClick={() => markMissed(row)}
-                              >
-                                <AlertCircle className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            {row.status === 'Completed' && <span className="ml-1 text-[9px] font-bold text-emerald-700">Done</span>}
+                            {row.status === 'COMPLETED' && <span className="ml-1 text-[9px] font-bold text-emerald-700">Done</span>}
                           </div>
                         </td>
                       </tr>
@@ -458,21 +460,33 @@ export function CollectionMonitoringPage() {
                         <article key={row.id} className="rounded-xl border border-line bg-surface p-3 transition hover:border-emerald-200 hover:shadow-sm">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-[10px] font-black text-ink-muted">{row.time}</p>
-                              <h4 className="mt-0.5 truncate text-sm font-extrabold text-ink">{row.zone}</h4>
+                              <p className="text-[10px] font-black text-ink-muted">{formatTime(row.collectionTime)}</p>
+                              <h4 className="mt-0.5 truncate text-sm font-extrabold text-ink">{row.zoneName}</h4>
                             </div>
-                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truck}</span>
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truckCode}</span>
                           </div>
-                          <p className="mt-2 line-clamp-2 min-h-8 text-[10px] leading-4 text-ink-muted">{row.note}</p>
+                          <p className="mt-2 line-clamp-2 min-h-8 text-[10px] leading-4 text-ink-muted">{row.statusReason ?? 'No status reason recorded.'}</p>
                           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
-                            <span className="text-[9px] font-semibold text-ink-muted">{row.crew} · {row.updated}</span>
+                            <span className="truncate text-[9px] font-semibold text-ink-muted">{row.truckCode} · {row.truckName ?? 'Fleet vehicle'} · {formatUpdate(row.updatedAt)}</span>
                             <div className="flex items-center gap-0.5">
-                              <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Update ${row.zone}`} title={`Update ${row.zone}`} onClick={() => openEdit(row)}>
+                              <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Update ${row.zoneName}`} title={`Update ${row.zoneName}`} onClick={() => openEdit(row)}>
                                 <Pencil className="h-3.5 w-3.5" />
                               </Button>
-                              {row.status !== 'Completed' && (
-                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`${row.status === 'Missed' ? 'Recover' : 'Advance'} ${row.zone}`} title="Advance route" onClick={() => advanceStatus(row)}>
-                                  <ArrowRight className="h-3.5 w-3.5" />
+                              {row.status === 'PENDING' ? (
+                                <>
+                                  <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Complete ${row.zoneName}`} title="Complete" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'COMPLETED')}>
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Mark ${row.zoneName} missed`} title="Mark missed" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'MISSED')}>
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button variant="ghost" size="sm" className="px-1.5 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" aria-label={`Cancel ${row.zoneName}`} title="Cancel" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'CANCELLED')}>
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Reopen ${row.zoneName}`} title="Reopen" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(row, 'PENDING')}>
+                                  <RotateCcw className="h-3.5 w-3.5" />
                                 </Button>
                               )}
                             </div>
@@ -492,17 +506,17 @@ export function CollectionMonitoringPage() {
             <CardHeader title="Route progress" description="Completed pickups across today's board" />
             <CardBody>
               <div className="flex items-end justify-between">
-                <p className="text-4xl font-extrabold tracking-tight text-ink">{progress}%</p>
-                <span className="rounded-full bg-green-50 px-3 py-1.5 text-[10px] font-bold text-green-800 ring-1 ring-green-200">{counts.Completed} of {rows.length}</span>
+                <p className="text-4xl font-extrabold tracking-tight text-ink">{showStats ? `${progress}%` : '—'}</p>
+                <span className="rounded-full bg-green-50 px-3 py-1.5 text-[10px] font-bold text-green-800 ring-1 ring-green-200">{showStats ? `${counts.COMPLETED} of ${counts.all}` : 'Loading pickups'}</span>
               </div>
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-canvas">
-                <div className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500" style={{ width: `${progress}%` }} />
+                <div className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500" style={{ width: `${showStats ? progress : 0}%` }} />
               </div>
               <div className="mt-5 grid gap-3">
                 {statusOrder.map((status) => (
                   <div key={status} className="flex items-center justify-between text-xs">
-                    <span className="text-ink-muted">{status}</span>
-                    <b className="text-ink">{counts[status]}</b>
+                    <span className="text-ink-muted">{statusLabels[status]}</span>
+                    <b className="text-ink">{showStats ? counts[status] : '—'}</b>
                   </div>
                 ))}
               </div>
@@ -519,9 +533,9 @@ export function CollectionMonitoringPage() {
                 </>
               ) : (
                 <>
-                  <p className="mt-3 text-sm font-semibold">{exceptions[0].zone} needs attention</p>
-                  <p className="mt-1 text-xs leading-5 text-emerald-50/65">{exceptions[0].note} Reported at {exceptions[0].updated} by {exceptions[0].crew}.</p>
-                  <Button size="sm" variant="secondary" className="mt-4" onClick={() => advanceStatus(exceptions[0])}>Recover route</Button>
+                  <p className="mt-3 text-sm font-semibold">{exceptions[0].zoneName} needs attention</p>
+                  <p className="mt-1 text-xs leading-5 text-emerald-50/65">{exceptions[0].statusReason ?? 'No reason recorded.'} Reported at {formatUpdate(exceptions[0].completedAt ?? exceptions[0].updatedAt)} by {exceptions[0].recordedBy ?? 'field team'}.</p>
+                  <Button size="sm" variant="secondary" className="mt-4" disabled={updateStatus.isPending} onClick={() => updatePickupStatus(exceptions[0], 'PENDING')}>Reopen route</Button>
                 </>
               )}
               <Link to="/admin/trucks" className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-200">Open fleet <ArrowRight size={13} /></Link>
@@ -533,30 +547,29 @@ export function CollectionMonitoringPage() {
       <Dialog
         open={editTarget !== null}
         title="Update collection route"
-        description={editTarget ? `Record a field update for ${editTarget.zone}.` : undefined}
+        description={editTarget ? `Record a field update for ${editTarget.zoneName}.` : undefined}
         onClose={closeEdit}
         footer={
           <>
             <Button variant="secondary" onClick={closeEdit}>Cancel</Button>
-            <Button type="submit" form="collection-update-form">Save update</Button>
+            <Button type="submit" form="collection-update-form" loading={updateStatus.isPending}>Save update</Button>
           </>
         }
       >
         <form id="collection-update-form" onSubmit={saveEdit} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Truck" htmlFor="collection-truck">
-            <Input id="collection-truck" required value={editForm.truck} onChange={(event) => setEditForm((previous) => ({ ...previous, truck: event.target.value }))} />
-          </Field>
-          <Field label="Crew" htmlFor="collection-crew">
-            <Input id="collection-crew" required value={editForm.crew} onChange={(event) => setEditForm((previous) => ({ ...previous, crew: event.target.value }))} />
-          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Truck" htmlFor="collection-truck">
+              <Input id="collection-truck" readOnly value={editTarget ? `${editTarget.truckCode}${editTarget.truckName ? ` · ${editTarget.truckName}` : ''}` : ''} />
+            </Field>
+          </div>
           <Field label="Status" htmlFor="collection-status">
             <Select id="collection-status" value={editForm.status} onChange={(event) => setEditForm((previous) => ({ ...previous, status: event.target.value as CollectionStatus }))}>
-              {statusOrder.map((status) => <option key={status} value={status}>{status}</option>)}
+              {statusOrder.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
             </Select>
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Route note" htmlFor="collection-note">
-              <Textarea id="collection-note" value={editForm.note} onChange={(event) => setEditForm((previous) => ({ ...previous, note: event.target.value }))} />
+            <Field label="Reason" htmlFor="collection-reason">
+              <Textarea id="collection-reason" value={editForm.reason} onChange={(event) => setEditForm((previous) => ({ ...previous, reason: event.target.value }))} />
             </Field>
           </div>
         </form>

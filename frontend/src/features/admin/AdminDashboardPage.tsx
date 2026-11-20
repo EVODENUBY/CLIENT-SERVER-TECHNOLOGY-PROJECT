@@ -3,10 +3,13 @@ import {
   BellRing,
   CalendarCheck,
   CalendarDays,
+  CheckCircle2,
+  CircleAlert,
   MapPinned,
   TrendingUp,
   Truck,
-  Users
+  Users,
+  type LucideIcon
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -25,25 +28,122 @@ import {
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import { ErrorState } from '../../components/ui/Feedback';
-import {
-  collectionOverview,
-  collectionRanges,
-  quickActions,
-  recentActivity,
-  upcomingPickups,
-  type CollectionRange,
-  type UpcomingPickup
-} from '../../data/adminDashboard';
+import { EmptyState, ErrorState, Spinner } from '../../components/ui/Feedback';
+import { useToast } from '../../components/ui/Toast';
+import { useAnalyticsSummary } from '../../hooks/useAnalytics';
+import { useAuditLog } from '../../hooks/useAudit';
 import { useAuth } from '../../hooks/useAuth';
+import { useNotificationMutations } from '../../hooks/useNotifications';
+import { usePickups } from '../../hooks/usePickups';
 import { useTrucks } from '../../hooks/useTrucks';
 import { usePublicZones } from '../../hooks/useZones';
 import { errorMessage } from '../../lib/api';
+import type { AuditLog, Pickup, PickupStatus } from '../../types/api';
 
-function pickupTone(status: UpcomingPickup['status']) {
-  if (status === 'Confirmed') return 'success' as const;
-  if (status === 'Scheduled') return 'info' as const;
-  return 'warning' as const;
+type CollectionRange = '7d' | '30d' | '90d';
+
+interface QuickAction {
+  label: string;
+  description: string;
+  to: string;
+  icon: LucideIcon;
+  tone: string;
+}
+
+const rangeOptions: { id: CollectionRange; label: string; shortLabel: string }[] = [
+  { id: '7d', label: 'Last 7 days', shortLabel: '7d' },
+  { id: '30d', label: 'Last 30 days', shortLabel: '30d' },
+  { id: '90d', label: 'Last 90 days', shortLabel: '90d' }
+];
+
+const quickActions: QuickAction[] = [
+  { label: 'Add zone', description: 'Create a service area', to: '/admin/zones', icon: MapPinned, tone: 'tone-mint' },
+  { label: 'Register truck', description: 'Update fleet inventory', to: '/admin/trucks', icon: Truck, tone: 'tone-teal' },
+  { label: 'View schedule', description: 'Plan collection routes', to: '/admin/schedules', icon: CalendarDays, tone: 'tone-blue' },
+  { label: 'Send notification', description: 'Reach residents quickly', to: '/admin/notifications', icon: BellRing, tone: 'tone-gold' }
+];
+
+function pickupTone(status: PickupStatus) {
+  if (status === 'COMPLETED') return 'success' as const;
+  if (status === 'PENDING') return 'warning' as const;
+  if (status === 'MISSED') return 'danger' as const;
+  return 'neutral' as const;
+}
+
+function pickupLabel(status: PickupStatus) {
+  if (status === 'COMPLETED') return 'Completed';
+  if (status === 'PENDING') return 'Pending';
+  if (status === 'MISSED') return 'Missed';
+  return 'Cancelled';
+}
+
+function toUtcDateParam(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
+function formatClock(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { clock: '—', meridiem: '' };
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  }).formatToParts(date);
+
+  const hour = parts.find((part) => part.type === 'hour')?.value ?? '';
+  const minute = parts.find((part) => part.type === 'minute')?.value ?? '';
+  const meridiem = parts.find((part) => part.type === 'dayPeriod')?.value.toUpperCase() ?? '';
+
+  return { clock: `${hour}:${minute}`, meridiem };
+}
+
+function formatShortDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+function formatRelativeTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr${hours === 1 ? '' : 's'} ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
+
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function humanize(value: string) {
+  return value
+    .replace(/[._-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function activityPresentation(log: AuditLog): { icon: LucideIcon; tone: string } {
+  const normalized = `${log.action} ${log.entityType}`.toLowerCase();
+  const entity = log.entityType.toLowerCase();
+
+  if (/cancel|deactivat|miss|reject|fail|delete|remove/.test(normalized)) {
+    return { icon: CircleAlert, tone: 'tone-red' };
+  }
+  if (entity === 'pickup') return { icon: CheckCircle2, tone: 'tone-mint' };
+  if (entity === 'truck') return { icon: Truck, tone: 'tone-teal' };
+  if (entity === 'resident' || entity === 'user') return { icon: Users, tone: 'tone-blue' };
+  if (entity === 'schedule') return { icon: CalendarCheck, tone: 'tone-gold' };
+  if (entity === 'zone') return { icon: MapPinned, tone: 'tone-mint' };
+  return { icon: CircleAlert, tone: 'tone-red' };
 }
 
 const collectionColors: Record<string, string> = {
@@ -106,22 +206,89 @@ function MiniDonut({ label, value, detail, color }: { label: string; value: numb
 }
 
 export function AdminDashboardPage() {
+  const [range, setRange] = useState<CollectionRange>('30d');
   const { user } = useAuth();
   const zones = usePublicZones({ limit: 100 });
   const trucks = useTrucks({ limit: 100 });
-  const [range, setRange] = useState<CollectionRange>('week');
-  const [reminderSent, setReminderSent] = useState(false);
+  const availableTrucks = useTrucks({ status: 'AVAILABLE', limit: 1 });
+  const analyticsSummary = useAnalyticsSummary({ period: range });
+  const pickups = usePickups({
+    status: 'PENDING',
+    from: toUtcDateParam(new Date()),
+    to: toUtcDateParam(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
+    limit: 6
+  });
+  const audit = useAuditLog({ limit: 6 });
+  const { showToast } = useToast();
+  const { create: createNotification } = useNotificationMutations();
 
   const firstName = user?.fullName?.trim().split(' ')[0] || 'Admin';
   const zoneCount = zones.data?.meta.total ?? 0;
   const truckCount = trucks.data?.meta.total ?? 0;
-  const available = trucks.data?.items.filter((truck) => truck.status === 'AVAILABLE').length ?? 0;
+  const available = availableTrucks.data?.meta.total ?? 0;
   const fleetReadiness = truckCount ? Math.round((available / truckCount) * 100) : 0;
-  const chartData = collectionOverview[range];
-  const averageCompleted = Math.round(chartData.reduce((sum, point) => sum + point.completed, 0) / chartData.length);
-  const routeWindow = upcomingPickups.length
-    ? `${upcomingPickups[0].time.split(' ')[0]}–${upcomingPickups[upcomingPickups.length - 1].time.split(' ')[0]}`
-    : '';
+
+  const totals = analyticsSummary.data?.totals;
+  const totalPickups = totals?.total ?? 0;
+  const completedPickups = totals?.completed ?? 0;
+  const pendingPickups = totals?.pending ?? 0;
+  const missedPickups = totals?.missed ?? 0;
+  const completionRate = totalPickups ? Math.round((completedPickups / totalPickups) * 100) : 0;
+  const collectionSuccess = totalPickups ? Math.round(((totalPickups - missedPickups) / totalPickups) * 100) : 0;
+
+  const chartData = (analyticsSummary.data?.chart ?? []).map((point) => {
+    const date = new Date(`${point.label}T00:00:00`);
+    const label = Number.isNaN(date.getTime())
+      ? point.label
+      : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    return { ...point, label };
+  });
+  const averageCompleted = chartData.length
+    ? Math.round(chartData.reduce((sum, point) => sum + point.completed, 0) / chartData.length)
+    : 0;
+
+  const pickupItems: Pickup[] = pickups.data ? pickups.data.items : [];
+  const routePickups = [...pickupItems].sort(
+    (left, right) => new Date(left.scheduledDate).getTime() - new Date(right.scheduledDate).getTime()
+  );
+  const routeWindow = routePickups.length
+    ? `${formatShortDate(routePickups[0].scheduledDate)}–${formatShortDate(routePickups[routePickups.length - 1].scheduledDate)}`
+    : '—';
+
+  const sendReminder = () => {
+    const reminderZones = Array.from(new Set(routePickups.map((pickup) => pickup.zoneName).filter(Boolean)));
+    const message = reminderZones.length
+      ? `Upcoming collections: ${reminderZones.join(', ')}. Please place your bins out on time.`
+      : 'Upcoming collections are scheduled. Please place your bins out on time.';
+
+    createNotification.mutate(
+      {
+        title: 'Collection reminder',
+        message,
+        category: 'COLLECTIONS',
+        role: 'RESIDENT'
+      },
+      {
+        onSuccess: () => showToast('Collection reminder sent to residents.', 'success'),
+        onError: (error) => showToast(errorMessage(error), 'danger')
+      }
+    );
+  };
+
+  const activityLogs: AuditLog[] = audit.data ? audit.data.items : [];
+  const trend = totals?.trend ?? 0;
+  const trendCopy = analyticsSummary.isPending
+    ? 'Loading collection trends...'
+    : analyticsSummary.isError
+      ? 'Collection trends are currently unavailable.'
+      : !analyticsSummary.data
+        ? 'No collection trend data yet.'
+        : trend < 0
+          ? `Missed rate down ${Math.abs(trend).toFixed(1)} pts vs previous period.`
+          : trend > 0
+            ? `Missed rate up ${trend.toFixed(1)} pts vs previous period.`
+            : 'Missed rate unchanged vs previous period.';
+
   const now = new Date();
   const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const hour = now.getHours();
@@ -131,39 +298,51 @@ export function AdminDashboardPage() {
     {
       label: 'Collection zones',
       value: zones.isPending ? '—' : zoneCount.toLocaleString(),
-      detail: 'Active service areas',
+      detail: zones.isError ? 'Unable to load zones' : 'Active service areas',
       icon: MapPinned
     },
     {
       label: 'Collection trucks',
       value: trucks.isPending ? '—' : truckCount.toLocaleString(),
-      detail: `${trucks.isPending ? 'Loading fleet' : `${available} ready today`}`,
+      detail: trucks.isPending ? 'Loading fleet' : trucks.isError ? 'Unable to load fleet' : `${available} ready today`,
       icon: Truck
     },
     {
       label: 'Scheduled pickups',
-      value: '24',
-      detail: 'Across 8 service zones',
+      value: analyticsSummary.isPending ? '—' : totalPickups.toLocaleString(),
+      detail: analyticsSummary.isError ? 'Unable to load analytics' : `${pendingPickups} pending · last 30 days`,
       icon: CalendarCheck
     },
     {
-      label: 'Registered residents',
-      value: '1,248',
-      detail: '1,186 verified accounts',
-      icon: Users
+      label: 'Completed pickups',
+      value: analyticsSummary.isPending ? '—' : completedPickups.toLocaleString(),
+      detail: analyticsSummary.isError ? 'Unable to load analytics' : `${completionRate}% completion rate`,
+      icon: CheckCircle2
     }
   ];
 
   const analytics = [
-    { label: 'Collection completion', value: 94, detail: '310 of 330 routes', color: '#22c55e' },
+    {
+      label: 'Collection completion',
+      value: completionRate,
+      detail: analyticsSummary.isPending ? 'Loading analytics' : analyticsSummary.isError ? 'Analytics unavailable' : `${completedPickups} of ${totalPickups} pickups`,
+      color: '#22c55e'
+    },
     {
       label: 'Fleet readiness',
       value: fleetReadiness,
-      detail: trucks.isPending ? 'Loading fleet data' : `${available} of ${truckCount} trucks`,
+      detail: trucks.isPending ? 'Loading fleet data' : trucks.isError ? 'Fleet data unavailable' : `${available} of ${truckCount} trucks`,
       color: '#6CF527'
     },
-    { label: 'Resident verification', value: 95, detail: '1,186 of 1,248 residents', color: '#14b8a6' }
+    {
+      label: 'Collection success',
+      value: collectionSuccess,
+      detail: analyticsSummary.isPending ? 'Loading analytics' : analyticsSummary.isError ? 'Analytics unavailable' : `${missedPickups} missed pickups`,
+      color: '#14b8a6'
+    }
   ];
+
+  const queryError = analyticsSummary.error ?? pickups.error ?? audit.error ?? zones.error ?? trucks.error;
 
   return (
     <div className="space-y-6 pb-8">
@@ -201,11 +380,14 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      {zones.isError || trucks.isError ? (
+      {queryError ? (
         <Card>
           <ErrorState
-            message={errorMessage(zones.error ?? trucks.error)}
+            message={errorMessage(queryError)}
             onRetry={() => {
+              void analyticsSummary.refetch();
+              void pickups.refetch();
+              void audit.refetch();
               void zones.refetch();
               void trucks.refetch();
             }}
@@ -221,18 +403,18 @@ export function AdminDashboardPage() {
             description="Completed, pending, and missed pickups"
             action={
               <div className="flex flex-wrap gap-1 xl:gap-1.5" role="group" aria-label="Collection range">
-                {collectionRanges.map(({ id, label }) => (
+                {rangeOptions.map((item) => (
                   <button
-                    key={id}
+                    key={item.id}
                     type="button"
-                    aria-pressed={range === id}
-                    onClick={() => setRange(id)}
+                    aria-pressed={range === item.id}
+                    onClick={() => setRange(item.id)}
                     className={`rounded-full px-2 py-0.5 text-[8px] font-bold transition xl:px-2.5 xl:py-1 xl:text-[9px] ${
-                      range === id ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                      range === item.id ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                     }`}
                   >
-                    <span className="xl:hidden">{label.replace('This ', '')}</span>
-                    <span className="hidden xl:inline">{label}</span>
+                    <span className="xl:hidden">{item.shortLabel}</span>
+                    <span className="hidden xl:inline">{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -244,64 +426,87 @@ export function AdminDashboardPage() {
               <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-[#FFE600]" />Pending</span>
               <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded-full bg-[#ef4444]" />Missed</span>
             </div>
-            <div className="mt-4 h-[220px] text-slate-500">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} barGap={6} barCategoryGap="22%" margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="completedBars" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6CF527" stopOpacity={1} />
-                      <stop offset="100%" stopColor="#6CF527" stopOpacity={0.55} />
-                    </linearGradient>
-                    <linearGradient id="pendingBars" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#FFE600" stopOpacity={1} />
-                      <stop offset="100%" stopColor="#FFE600" stopOpacity={0.55} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} strokeDasharray="4 6" className="dashboard-chart-grid" />
-                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 10 }} dy={8} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 10 }} width={36} />
-                  <Tooltip
-                    content={<CollectionTooltip />}
-                    cursor={{ fill: 'rgba(108,245,39,.08)' }}
-                    wrapperStyle={{ outline: 'none' }}
-                  />
-                  <ReferenceLine
-                    y={averageCompleted}
-                    stroke="#94a3b8"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.7}
-                    label={{ value: `Avg ${averageCompleted}`, position: 'insideTopRight', fill: '#94a3b8', fontSize: 9 }}
-                  />
-                  <Bar
-                    dataKey="completed"
-                    name="Completed"
-                    fill="url(#completedBars)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={16}
-                    animationDuration={700}
-                  />
-                  <Bar
-                    dataKey="pending"
-                    name="Pending"
-                    fill="url(#pendingBars)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={16}
-                    animationDuration={700}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="missed"
-                    name="Missed"
-                    stroke="#ef4444"
-                    strokeWidth={2.5}
-                    strokeLinecap="round"
-                    dot={{ r: 2.5, fill: '#fff', stroke: '#ef4444', strokeWidth: 2 }}
-                    activeDot={{ r: 4.5, fill: '#ef4444', stroke: '#fff', strokeWidth: 2 }}
-                    animationDuration={700}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+            {analyticsSummary.isPending ? (
+              <div className="mt-4 flex h-[220px] flex-col items-center justify-center gap-2 text-[11px] font-semibold text-slate-500">
+                <Spinner className="h-5 w-5" />
+                Loading collection data...
+              </div>
+            ) : analyticsSummary.isError ? (
+              <div className="mt-4 grid h-[220px] place-items-center text-center text-[11px] font-semibold text-red-600">
+                Collection data unavailable. Use Retry above.
+              </div>
+            ) : chartData.length === 0 ? (
+              <div className="mt-4 h-[220px]">
+                <EmptyState title="No collection data" description="No pickups were recorded for this period." />
+              </div>
+            ) : (
+              <div className="mt-4 h-[220px] text-slate-500">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={chartData} barGap={6} barCategoryGap="22%" margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="completedBars" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#6CF527" stopOpacity={1} />
+                        <stop offset="100%" stopColor="#6CF527" stopOpacity={0.55} />
+                      </linearGradient>
+                      <linearGradient id="pendingBars" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#FFE600" stopOpacity={1} />
+                        <stop offset="100%" stopColor="#FFE600" stopOpacity={0.55} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} strokeDasharray="4 6" className="dashboard-chart-grid" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: 'currentColor', fontSize: 10 }}
+                      dy={8}
+                      minTickGap={16}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 10 }} width={36} />
+                    <Tooltip
+                      content={<CollectionTooltip />}
+                      cursor={{ fill: 'rgba(108,245,39,.08)' }}
+                      wrapperStyle={{ outline: 'none' }}
+                    />
+                    <ReferenceLine
+                      y={averageCompleted}
+                      stroke="#94a3b8"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.7}
+                      label={{ value: `Avg ${averageCompleted}`, position: 'insideTopRight', fill: '#94a3b8', fontSize: 9 }}
+                    />
+                    <Bar
+                      dataKey="completed"
+                      name="Completed"
+                      fill="url(#completedBars)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={16}
+                      animationDuration={700}
+                    />
+                    <Bar
+                      dataKey="pending"
+                      name="Pending"
+                      fill="url(#pendingBars)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={16}
+                      animationDuration={700}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="missed"
+                      name="Missed"
+                      stroke="#ef4444"
+                      strokeWidth={2.5}
+                      strokeLinecap="round"
+                      dot={{ r: 2.5, fill: '#fff', stroke: '#ef4444', strokeWidth: 2 }}
+                      activeDot={{ r: 4.5, fill: '#ef4444', stroke: '#fff', strokeWidth: 2 }}
+                      animationDuration={700}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </CardBody>
         </Card>
 
@@ -324,42 +529,64 @@ export function AdminDashboardPage() {
           <CardBody padded={false} className="flex flex-1 flex-col">
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-2">
               <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">Today&apos;s route</span>
-              <span className="text-[9px] font-bold text-slate-500">{upcomingPickups.length} stops · {routeWindow}</span>
+              <span className="text-[9px] font-bold text-slate-500">
+                {pickups.isPending
+                  ? 'Loading pickups'
+                  : pickups.isError
+                    ? 'Pickups unavailable'
+                    : `${routePickups.length} stops · ${routeWindow}`}
+              </span>
             </div>
             <div className="flex-1 divide-y divide-slate-100">
-              {upcomingPickups.map((pickup) => {
-                const [clock, meridiem] = pickup.time.split(' ');
-                return (
-                  <div key={pickup.id} className="flex items-center gap-2.5 px-4 py-2.5 transition hover:bg-slate-50/60">
-                    <div className="w-11 shrink-0">
-                      <p className="text-[9px] font-black leading-tight text-slate-800">{clock}</p>
-                      <p className="text-[8px] font-bold uppercase tracking-wide text-slate-400">{meridiem}</p>
-                    </div>
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-[#6CF527] ring-4 ring-[#6CF527]/15" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-[10px] font-extrabold leading-tight text-slate-800">{pickup.zone}</p>
-                        <Badge tone={pickupTone(pickup.status)} compact className="shrink-0">{pickup.status}</Badge>
+              {pickups.isPending ? (
+                <div className="flex h-full items-center justify-center gap-2 py-8 text-[10px] font-semibold text-slate-500">
+                  <Spinner className="h-4 w-4" />
+                  Loading pickups...
+                </div>
+              ) : pickups.isError ? (
+                <p className="px-4 py-8 text-center text-[10px] font-semibold text-red-600">
+                  Unable to load pickups. Use Retry above.
+                </p>
+              ) : routePickups.length === 0 ? (
+                <EmptyState title="No upcoming pickups" description="Scheduled collections will appear here." />
+              ) : (
+                routePickups.map((pickup) => {
+                  const { clock, meridiem } = formatClock(pickup.scheduledDate);
+                  return (
+                    <div key={pickup.id} className="flex items-center gap-2.5 px-4 py-2.5 transition hover:bg-slate-50/60">
+                      <div className="w-11 shrink-0">
+                        <p className="text-[9px] font-black leading-tight text-slate-800">{clock}</p>
+                        <p className="text-[8px] font-bold uppercase tracking-wide text-slate-400">{meridiem}</p>
                       </div>
-                      <p className="mt-0.5 truncate text-[8px] leading-tight text-slate-400">{pickup.area}</p>
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#6CF527] ring-4 ring-[#6CF527]/15" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-[10px] font-extrabold leading-tight text-slate-800">{pickup.zoneName}</p>
+                          <Badge tone={pickupTone(pickup.status)} compact className="shrink-0">{pickupLabel(pickup.status)}</Badge>
+                        </div>
+                        <p className="mt-0.5 truncate text-[8px] leading-tight text-slate-400">
+                          {formatShortDate(pickup.scheduledDate)} · {pickup.truckCode || 'Unassigned truck'}
+                        </p>
+                      </div>
+                      <span className="hidden shrink-0 items-center gap-1 text-[8px] font-semibold text-slate-400 xl:flex">
+                        <Truck size={10} />{pickup.truckCode || '—'}
+                      </span>
                     </div>
-                    <span className="hidden shrink-0 items-center gap-1 text-[8px] font-semibold text-slate-400 xl:flex">
-                      <Truck size={10} />{pickup.truck}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
             <div className="mt-auto border-t border-slate-100 p-2.5">
-              <Button size="sm" className="w-full" onClick={() => setReminderSent(true)} disabled={reminderSent}>
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={sendReminder}
+                loading={createNotification.isPending}
+                disabled={routePickups.length === 0 || pickups.isPending || pickups.isError}
+              >
                 <BellRing size={13} />
-                {reminderSent ? 'Reminders queued' : 'Send reminder'}
+                Send reminder
               </Button>
-              {reminderSent ? (
-                <p className="mt-1.5 text-center text-[8px] font-semibold text-emerald-700" role="status">
-                  Reminder queued for {upcomingPickups.length} upcoming pickups.
-                </p>
-              ) : null}
             </div>
           </CardBody>
         </Card>
@@ -379,18 +606,38 @@ export function AdminDashboardPage() {
           />
           <CardBody padded={false} className="dashboard-activity-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="divide-y divide-slate-100">
-              {recentActivity.map(({ id, title, detail, time, icon: Icon, tone }) => (
-                <div key={id} className="flex gap-2.5 px-4 py-2.5">
-                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone}`}>
-                    <Icon size={14} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold leading-tight text-slate-800">{title}</p>
-                    <p className="mt-0.5 text-[10px] leading-tight text-slate-500">{detail}</p>
-                  </div>
-                  <span className="shrink-0 text-[9px] leading-tight text-slate-500">{time}</span>
+              {audit.isPending ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-[10px] font-semibold text-slate-500">
+                  <Spinner className="h-4 w-4" />
+                  Loading activity...
                 </div>
-              ))}
+              ) : audit.isError ? (
+                <p className="px-4 py-12 text-center text-[10px] font-semibold text-red-600">
+                  Unable to load activity. Use Retry above.
+                </p>
+              ) : activityLogs.length === 0 ? (
+                <EmptyState title="No recent activity" description="Operational updates will appear here." />
+              ) : (
+                activityLogs.map((log) => {
+                  const { icon: Icon, tone } = activityPresentation(log);
+                  return (
+                    <div key={log.id} className="flex gap-2.5 px-4 py-2.5">
+                      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone}`}>
+                        <Icon size={14} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[11px] font-bold leading-tight text-slate-800">
+                          {humanize(log.action)} {humanize(log.entityType)}
+                        </p>
+                        <p className="mt-0.5 truncate text-[10px] leading-tight text-slate-500">
+                          {log.actorName} · {log.entityType}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[9px] leading-tight text-slate-500">{formatRelativeTime(log.createdAt)}</span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </CardBody>
         </Card>
@@ -404,14 +651,25 @@ export function AdminDashboardPage() {
           />
           <CardBody padded={false} className="flex flex-1 flex-col p-3 xl:p-4">
             <div className="grid grid-cols-3 gap-1 xl:gap-2">
-              {analytics.map((item) => (
-                <MiniDonut key={item.label} {...item} />
-              ))}
+              {analyticsSummary.isPending ? (
+                <div className="col-span-3 flex h-16 items-center justify-center gap-2 text-[10px] font-semibold text-slate-500">
+                  <Spinner className="h-4 w-4" />
+                  Loading analytics...
+                </div>
+              ) : analyticsSummary.isError ? (
+                <div className="col-span-3 flex h-16 items-center justify-center text-center text-[10px] font-semibold text-red-600">
+                  Analytics unavailable.
+                </div>
+              ) : (
+                analytics.map((item) => (
+                  <MiniDonut key={item.label} {...item} />
+                ))
+              )}
             </div>
             <div className="mt-auto pt-3">
               <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-2.5 py-2 text-[10px] font-semibold leading-tight text-emerald-800">
                 <TrendingUp size={13} />
-                Collection completion is trending upward this month.
+                {trendCopy}
               </div>
             </div>
           </CardBody>
