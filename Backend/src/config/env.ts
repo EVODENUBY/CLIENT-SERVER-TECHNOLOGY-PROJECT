@@ -19,7 +19,8 @@ const schema = z.object({
   PICKUP_DEADLINE_HOUR: z.coerce.number().int().min(0).max(23).default(18),
   PICKUP_DEADLINE_MINUTE: z.coerce.number().int().min(0).max(59).default(0),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100)
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1)
 }).superRefine((value, ctx) => {
   if (value.NODE_ENV === 'production' && value.JWT_SECRET === 'dev-only-secret') {
     ctx.addIssue({

@@ -18,6 +18,7 @@ const WELCOME_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'sel
 export function createApp(): express.Express {
   const app = express();
 
+  app.set('trust proxy', env.TRUST_PROXY);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
