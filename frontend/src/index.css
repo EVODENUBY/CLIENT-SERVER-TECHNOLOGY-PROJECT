@@ -289,6 +289,7 @@
 .auth-submit-icon { display:grid; place-items:center; width:22px; height:22px; border-radius:9999px; background:rgba(255,255,255,.16); }
 .auth-oauth { display:flex; flex-direction:column; align-items:center; margin-top:12px; }
 .auth-google { display:flex; width:min(100%,230px); height:36px; align-items:center; justify-content:center; gap:8px; border:1px solid rgba(148,163,184,.42); border-radius:10px; background:rgba(255,255,255,.7); font-size:12px; font-weight:800; color:#334155; box-shadow:0 1px 2px rgba(15,23,42,.04); transition:background .2s,border-color .2s,transform .2s; }
+.auth-google-host { display:flex; width:min(100%,230px); min-height:36px; align-items:center; justify-content:center; overflow:hidden; border-radius:10px; }
 .auth-google:hover { border-color:rgba(16,185,129,.38); background:rgba(255,255,255,.92); transform:translateY(-1px); }
 .auth-google:focus-visible { outline:3px solid rgba(16,185,129,.22); outline-offset:2px; }
 .auth-oauth-note { margin-top:6px; text-align:center; font-size:10px; line-height:1.4; color:#047857; }
