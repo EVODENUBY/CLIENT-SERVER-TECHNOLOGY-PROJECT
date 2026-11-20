@@ -19,7 +19,7 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
-  const { login, register: registerAccount, logout } = useAuth();
+  const { login, register: registerAccount } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>(location.pathname === '/register' ? 'signup' : 'login');
@@ -34,7 +34,6 @@ export function LoginPage() {
   const submitSignup = async (values: RegisterValues) => {
     try {
       await registerAccount.mutateAsync(values);
-      await logout.mutateAsync().catch(() => undefined);
       setTab('login');
       setAuthNotice('Your account has been created. Please sign in.');
     } catch { /* mutation exposes its error below */ }

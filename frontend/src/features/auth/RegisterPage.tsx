@@ -11,7 +11,7 @@ import { errorMessage } from '../../lib/api';
 import { registerSchema, type RegisterValues } from '../../schemas';
 
 export function RegisterPage() {
-  const { register: registerAccount, logout } = useAuth();
+  const { register: registerAccount } = useAuth();
   const navigate = useNavigate();
   const [success, setSuccess] = useState(false);
 
@@ -27,7 +27,6 @@ export function RegisterPage() {
   const onSubmit = async (values: RegisterValues) => {
     try {
       await registerAccount.mutateAsync(values);
-      await logout.mutateAsync().catch(() => undefined);
       setSuccess(true);
       window.setTimeout(
         () => navigate('/login', { replace: true, state: { notice: 'Your account has been created. Please sign in.' } }),
