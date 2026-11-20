@@ -43,4 +43,8 @@ describe('service surface', () => {
 
     expect(response.headers['x-request-id']).toMatch(/^[\w-]{1,64}$/);
   });
+
+  it('trusts one proxy hop for forwarded client IPs', () => {
+    expect(app.get('trust proxy')).toBe(1);
+  });
 });
