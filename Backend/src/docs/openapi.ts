@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import { extendedParameters, extendedPaths, extendedSchemas, extendedTags } from './extended';
 
 const errorRef = { $ref: '#/components/schemas/ErrorEnvelope' };
 
@@ -43,7 +44,8 @@ export const openapiSpec = {
     { name: 'Docs', description: 'Interactive OpenAPI reference' },
     { name: 'Auth', description: 'Registration, sessions and current identity' },
     { name: 'Zones', description: 'Public zone discovery and administrator zone management' },
-    { name: 'Trucks', description: 'Administrator truck registry' }
+    { name: 'Trucks', description: 'Administrator truck registry' },
+    ...extendedTags
   ],
   paths: {
     '/': {
@@ -344,7 +346,8 @@ export const openapiSpec = {
           404: errorResponse('Truck not found')
         }
       }
-    }
+    },
+    ...extendedPaths
   },
   components: {
     securitySchemes: {
@@ -394,7 +397,8 @@ export const openapiSpec = {
         in: 'query',
         required: false,
         schema: { type: 'string', enum: ['AVAILABLE', 'MAINTENANCE', 'INACTIVE'] }
-      }
+      },
+      ...extendedParameters
     },
     schemas: {
       Health: {
@@ -640,7 +644,8 @@ export const openapiSpec = {
             }
           }
         ]
-      }
+      },
+      ...extendedSchemas
     }
   }
 };

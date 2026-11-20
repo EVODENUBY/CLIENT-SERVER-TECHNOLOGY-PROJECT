@@ -10,9 +10,10 @@ import {
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   Truck,
-  UserRound,
+  Users,
   X,
   type LucideIcon
 } from 'lucide-react';
@@ -24,40 +25,42 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Dialog } from '../../components/ui/Dialog';
 import { Field, Input, Select } from '../../components/ui/Field';
-import { EmptyState } from '../../components/ui/Feedback';
+import { EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { useToast } from '../../components/ui/Toast';
-import { notifications as seedNotifications, type AppNotification } from '../../data/notifications';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useAdminNotificationMutations, useAdminNotifications, useNotificationMutations, useNotifications, useRealtimeNotifications } from '../../hooks/useNotifications';
+import { errorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import type { AdminNotification, AppNotification, NotificationCategory, Role } from '../../types/api';
 
 type ReadFilter = 'all' | 'unread' | 'read';
-type NotificationCategory = 'Collections' | 'Fleet' | 'Residents' | 'System';
+type CategoryFilter = NotificationCategory | 'all';
 type SettingKey = 'collections' | 'fleet' | 'account';
 
-const categories: NotificationCategory[] = ['Collections', 'Fleet', 'Residents', 'System'];
+const apiCategories: NotificationCategory[] = ['COLLECTIONS', 'FLEET', 'RESIDENTS', 'SYSTEM'];
+const emptyItems: AppNotification[] = [];
+
+const categoryLabel: Record<NotificationCategory, string> = {
+  COLLECTIONS: 'Collections',
+  FLEET: 'Fleet',
+  RESIDENTS: 'Residents',
+  SYSTEM: 'System'
+};
 
 const categoryTone: Record<NotificationCategory, 'success' | 'warning' | 'info' | 'danger'> = {
-  Collections: 'success',
-  Fleet: 'warning',
-  Residents: 'info',
-  System: 'danger'
+  COLLECTIONS: 'success',
+  FLEET: 'warning',
+  RESIDENTS: 'info',
+  SYSTEM: 'danger'
 };
 
 const categoryIcon: Record<NotificationCategory, LucideIcon> = {
-  Collections: CalendarCheck,
-  Fleet: Truck,
-  Residents: UserRound,
-  System: BellRing
+  COLLECTIONS: CalendarCheck,
+  FLEET: Truck,
+  RESIDENTS: Users,
+  SYSTEM: ShieldCheck
 };
-
-const initialNotifications: AppNotification[] = [
-  ...seedNotifications,
-  { id: 'route-missed', title: 'Missed pickup reported', detail: 'Lakeview Zone · 11:30 AM window', time: '3h ago', category: 'Collections', read: true, icon: CalendarCheck },
-  { id: 'fleet-maintenance', title: 'Maintenance due', detail: 'PWCS-03 service threshold reached', time: '5h ago', category: 'Fleet', read: true, icon: Truck },
-  { id: 'zone-verified', title: 'Zone assignment verified', detail: 'Sandrine Uwera · Central Zone', time: 'Yesterday', category: 'Residents', read: true, icon: UserRound },
-  { id: 'system-backup', title: 'Nightly backup complete', detail: 'All services reported healthy', time: 'Yesterday', category: 'System', read: true, icon: BellRing }
-];
 
 const settingLabels: Record<SettingKey, string> = {
   collections: 'Collection reminders',
@@ -68,15 +71,32 @@ const settingLabels: Record<SettingKey, string> = {
 const emptyForm = {
   title: '',
   detail: '',
-  category: 'Collections' as NotificationCategory
+  category: 'COLLECTIONS' as NotificationCategory,
+  audience: 'RESIDENT' as Role
 };
+
+function relativeTime(value: string) {
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp)) return '';
+
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+
+  return new Date(timestamp).toLocaleDateString();
+}
 
 export function NotificationsPage() {
   const { user } = useAuth();
   const admin = user?.role === 'ADMIN';
-  const [items, setItems] = useState<AppNotification[]>(() => initialNotifications.map((item) => ({ ...item })));
   const [readFilter, setReadFilter] = useState<ReadFilter>('all');
-  const [category, setCategory] = useState<NotificationCategory | 'all'>('all');
+  const [category, setCategory] = useState<CategoryFilter>('all');
   const [search, setSearch] = useState('');
   const [settings, setSettings] = useState<Record<SettingKey, boolean>>({ collections: true, fleet: true, account: true });
   const [composeOpen, setComposeOpen] = useState(false);
@@ -84,10 +104,34 @@ export function NotificationsPage() {
   const { showToast } = useToast();
   const query = useDebouncedValue(search.trim());
 
-  const unreadCount = items.filter((item) => !item.read).length;
-  const readCount = items.length - unreadCount;
+  const residentNotifications = useNotifications({ page: 1, limit: 100 }, !admin);
+  const adminNotifications = useAdminNotifications(
+    {
+      page: 1,
+      limit: 100,
+      q: admin ? query : undefined,
+      category: admin && category !== 'all' ? category : undefined,
+      unreadOnly: admin && readFilter !== 'all' ? (readFilter === 'unread' ? 'true' : 'false') : undefined
+    },
+    admin
+  );
+  const notifications = admin ? adminNotifications : residentNotifications;
+  const { markRead, markAllRead, remove, create } = useNotificationMutations();
+  const adminMutations = useAdminNotificationMutations();
+  useRealtimeNotifications(false);
 
-  const categoryCounts = useMemo(() => categories.reduce((counts, item) => ({
+  const items = (notifications.data?.items ?? emptyItems) as AppNotification[];
+  const pending = notifications.isPending;
+  const statsPending = pending || notifications.isError;
+  const bulkReadPending = admin ? adminMutations.setRead.isPending : markAllRead.isPending || markRead.isPending;
+  const deletePending = admin ? adminMutations.remove.isPending : remove.isPending;
+
+  const meta = notifications.data?.meta as { total?: number; unread?: number } | undefined;
+  const unreadCount = meta?.unread ?? items.filter((item) => !item.read).length;
+  const totalCount = meta?.total ?? items.length;
+  const readCount = Math.max(0, totalCount - unreadCount);
+
+  const categoryCounts = useMemo(() => apiCategories.reduce((counts, item) => ({
     ...counts,
     [item]: items.filter((notification) => notification.category === item).length
   }), {} as Record<NotificationCategory, number>), [items]);
@@ -98,7 +142,8 @@ export function NotificationsPage() {
     return items.filter((item) => {
       const matchesRead = readFilter === 'all' || (readFilter === 'unread' ? !item.read : item.read);
       const matchesCategory = category === 'all' || item.category === category;
-      const matchesQuery = !needle || [item.title, item.detail, item.category, item.time].some((value) => value.toLowerCase().includes(needle));
+      const matchesQuery = !needle || [item.title, item.message, categoryLabel[item.category], relativeTime(item.createdAt)]
+        .some((value) => value.toLowerCase().includes(needle));
       return matchesRead && matchesCategory && matchesQuery;
     });
   }, [category, items, query, readFilter]);
@@ -111,41 +156,84 @@ export function NotificationsPage() {
     setCategory('all');
   };
 
-  const markRead = (id: string) => {
-    setItems((previous) => previous.map((item) => (item.id === id ? { ...item, read: true } : item)));
-    showToast('Notification marked as read.', 'success');
+  const toggleRead = async (item: AppNotification) => {
+    const next = !item.read;
+    try {
+      if (admin) {
+        await adminMutations.setRead.mutateAsync({ id: item.id, read: next });
+      } else {
+        await markRead.mutateAsync({ id: item.id, read: next });
+      }
+      showToast(next ? 'Notification marked as read.' : 'Notification marked as unread.', next ? 'success' : 'info');
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
-  const markUnread = (id: string) => {
-    setItems((previous) => previous.map((item) => (item.id === id ? { ...item, read: false } : item)));
-    showToast('Notification marked as unread.', 'info');
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0) return;
+    try {
+      if (admin) {
+        const targets = items.filter((item) => !item.read);
+        await Promise.all(targets.map((item) => adminMutations.setRead.mutateAsync({ id: item.id, read: true })));
+        showToast(`${targets.length} notifications marked as read.`, 'success');
+        return;
+      }
+      await markAllRead.mutateAsync();
+      showToast('All notifications marked as read.', 'success');
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
-  const markAll = (read: boolean) => {
-    if (read && unreadCount === 0) return;
-    if (!read && readCount === 0) return;
-
-    setItems((previous) => previous.map((item) => ({ ...item, read })));
-    showToast(read ? 'All notifications marked as read.' : 'All notifications marked as unread.', read ? 'success' : 'info');
+  const handleMarkAllUnread = async () => {
+    const targets = items.filter((item) => item.read);
+    if (targets.length === 0) return;
+    try {
+      await Promise.all(
+        targets.map((item) =>
+          admin
+            ? adminMutations.setRead.mutateAsync({ id: item.id, read: false })
+            : markRead.mutateAsync({ id: item.id, read: false })
+        )
+      );
+      showToast(`${targets.length} notifications marked as unread.`, 'info');
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
-  const deleteNotification = (id: string) => {
-    const target = items.find((item) => item.id === id);
-    setItems((previous) => previous.filter((item) => item.id !== id));
-    showToast(`${target?.title ?? 'Notification'} deleted.`, 'danger');
+  const deleteNotification = async (item: AppNotification) => {
+    try {
+      if (admin) {
+        await adminMutations.remove.mutateAsync(item.id);
+      } else {
+        await remove.mutateAsync(item.id);
+      }
+      showToast(`${item.title} deleted.`, 'danger');
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
-  const clearRead = () => {
-    if (readCount === 0) return;
-    setItems((previous) => previous.filter((item) => !item.read));
-    showToast(`${readCount} read notifications cleared.`, 'danger');
+  const clearRead = async () => {
+    const targets = items.filter((item) => item.read);
+    if (targets.length === 0) return;
+    try {
+      await Promise.all(
+        targets.map((item) => (admin ? adminMutations.remove.mutateAsync(item.id) : remove.mutateAsync(item.id)))
+      );
+      showToast(`${targets.length} read notifications cleared.`, 'danger');
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
   const resetNotifications = () => {
-    setItems(initialNotifications.map((item) => ({ ...item })));
-    setSettings({ collections: true, fleet: true, account: true });
     clearFilters();
-    showToast('Notifications reset to baseline.', 'info');
+    setSettings({ collections: true, fleet: true, account: true });
+    void notifications.refetch();
+    showToast('Notifications refreshed.', 'info');
   };
 
   const toggleSetting = (key: SettingKey) => {
@@ -159,28 +247,23 @@ export function NotificationsPage() {
     setForm(emptyForm);
   };
 
-  const createNotification = (event: FormEvent<HTMLFormElement>) => {
+  const createNotification = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const title = form.title.trim();
-    const detail = form.detail.trim();
+    const message = form.detail.trim();
 
-    if (!title || !detail) {
+    if (!title || !message) {
       showToast('Title and detail are required.', 'danger');
       return;
     }
 
-    setItems((previous) => [{
-      id: `note-${Date.now()}`,
-      title,
-      detail,
-      time: 'Just now',
-      category: form.category,
-      read: false,
-      icon: categoryIcon[form.category]
-    }, ...previous]);
-
-    showToast('Notification created and sent to the inbox.', 'success');
-    closeCompose();
+    try {
+      await create.mutateAsync({ title, message, category: form.category, role: form.audience });
+      showToast('Notification created and sent to the inbox.', 'success');
+      closeCompose();
+    } catch (error) {
+      showToast(errorMessage(error), 'danger');
+    }
   };
 
   return (
@@ -188,10 +271,10 @@ export function NotificationsPage() {
       <PageTopPanel
         kicker={admin ? 'Workspace' : 'Resident portal'}
         title="Notifications"
-        description={admin ? 'Collection operations, fleet updates, and account activity.' : 'Collection updates and account activity.'}
+        description={admin ? 'Review and manage every notification sent across the workspace.' : 'Collection updates and account activity.'}
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={resetNotifications}>
+            <Button size="sm" variant="ghost" onClick={resetNotifications} disabled={pending}>
               <RotateCcw size={14} />
               Reset
             </Button>
@@ -210,7 +293,7 @@ export function NotificationsPage() {
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><BellRing className="h-5 w-5" /></span>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Unread</p>
-                <p className="text-2xl font-extrabold text-ink">{unreadCount}</p>
+                <p className="text-2xl font-extrabold text-ink">{statsPending ? '—' : unreadCount}</p>
               </div>
             </CardBody>
           </Card>
@@ -219,7 +302,7 @@ export function NotificationsPage() {
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-200"><Inbox className="h-5 w-5" /></span>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Total updates</p>
-                <p className="text-2xl font-extrabold text-ink">{items.length}</p>
+                <p className="text-2xl font-extrabold text-ink">{statsPending ? '—' : totalCount}</p>
               </div>
             </CardBody>
           </Card>
@@ -228,7 +311,7 @@ export function NotificationsPage() {
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200"><CheckCheck className="h-5 w-5" /></span>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Read</p>
-                <p className="text-2xl font-extrabold text-ink">{readCount}</p>
+                <p className="text-2xl font-extrabold text-ink">{statsPending ? '—' : readCount}</p>
               </div>
             </CardBody>
           </Card>
@@ -238,8 +321,8 @@ export function NotificationsPage() {
       <div className="grid gap-5 xl:grid-cols-[1.35fr_.65fr]">
         <Card>
           <CardHeader
-            title="Recent notifications"
-            description={unreadCount ? `${unreadCount} unread ${unreadCount === 1 ? 'update' : 'updates'}` : 'All caught up'}
+            title={admin ? 'Notification management' : 'Recent notifications'}
+            description={statsPending ? 'Loading inbox' : unreadCount ? `${unreadCount} unread ${unreadCount === 1 ? 'update' : 'updates'}` : 'All caught up'}
             action={
               <div className="flex rounded-lg border border-line bg-canvas p-1">
                 {(['all', 'unread', 'read'] as ReadFilter[]).map((value) => (
@@ -261,7 +344,7 @@ export function NotificationsPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
-              {(['all', ...categories] as (NotificationCategory | 'all')[]).map((item) => (
+              {(['all', ...apiCategories] as CategoryFilter[]).map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -271,7 +354,7 @@ export function NotificationsPage() {
                     category === item ? 'bg-emerald-700 text-white' : 'bg-canvas text-ink-muted ring-1 ring-line hover:text-ink'
                   )}
                 >
-                  {item === 'all' ? 'All' : item}
+                  {item === 'all' ? 'All' : categoryLabel[item]}
                   <span className={cn('ml-1.5 rounded px-1 py-0.5 text-[9px]', category === item ? 'bg-white/20' : 'bg-surface')}>
                     {item === 'all' ? items.length : categoryCounts[item]}
                   </span>
@@ -295,40 +378,67 @@ export function NotificationsPage() {
             </div>
           </div>
 
-          {visible.length ? (
-            <div className="divide-y divide-line">
-              {visible.map(({ id, title, detail, time, category: itemCategory, read, icon: Icon }) => (
-                <article key={id} className={cn('flex gap-3 px-4 py-3 transition', !read && 'bg-green-50/60')}>
-                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface text-emerald-700 ring-1 ring-line">
-                    <Icon size={17} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs font-bold text-ink">{title}</p>
-                      {!read && <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-label="Unread" />}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">{detail}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Badge tone={categoryTone[itemCategory as NotificationCategory] ?? 'success'}>{itemCategory}</Badge>
-                      <span className="text-[10px] font-semibold text-ink-muted">{time}</span>
-                    </div>
+          {pending ? (
+            <div className="space-y-3 p-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="flex gap-3">
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-3 w-2/5" />
+                    <Skeleton className="h-3 w-4/5" />
                   </div>
-                  <div className="flex shrink-0 items-start gap-0.5">
-                    {read ? (
-                      <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Mark ${title} unread`} title="Mark unread" onClick={() => markUnread(id)}>
-                        <Mail className="h-3.5 w-3.5" />
-                      </Button>
-                    ) : (
-                      <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Mark ${title} read`} title="Mark read" onClick={() => markRead(id)}>
-                        <MailOpen className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${title}`} title="Delete notification" onClick={() => deleteNotification(id)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </article>
+                </div>
               ))}
+            </div>
+          ) : notifications.isError ? (
+            <ErrorState message={errorMessage(notifications.error)} onRetry={() => void notifications.refetch()} />
+          ) : visible.length ? (
+            <div className="divide-y divide-line">
+              {visible.map((item) => {
+                const Icon = categoryIcon[item.category] ?? Bell;
+                const label = categoryLabel[item.category] ?? item.category;
+                 const time = relativeTime(item.createdAt);
+                 const recipient = item as AdminNotification;
+
+                 return (
+
+                  <article key={item.id} className={cn('flex gap-3 px-4 py-3 transition', !item.read && 'bg-green-50/60')}>
+                    <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface text-emerald-700 ring-1 ring-line">
+                      <Icon size={17} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs font-bold text-ink">{item.title}</p>
+                        {!item.read && <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-label="Unread" />}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">{item.message}</p>
+                      {admin && (
+                        <p className="mt-1 text-[10px] font-semibold text-ink-muted">
+                          To: {recipient.recipientName ?? 'Unknown user'} · {recipient.recipientEmail ?? '—'}
+                        </p>
+                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Badge tone={categoryTone[item.category] ?? 'success'}>{label}</Badge>
+                        <span className="text-[10px] font-semibold text-ink-muted">{time}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-start gap-0.5">
+                      {item.read ? (
+                        <Button variant="ghost" size="sm" className="px-1.5 py-1" aria-label={`Mark ${item.title} unread`} title="Mark unread" onClick={() => void toggleRead(item)}>
+                          <Mail className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : (
+                        <Button variant="ghost" size="sm" className="px-1.5 py-1 text-emerald-700 hover:bg-green-50 hover:text-emerald-800" aria-label={`Mark ${item.title} read`} title="Mark read" onClick={() => void toggleRead(item)}>
+                          <MailOpen className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="sm" className="px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${item.title}`} title="Delete notification" onClick={() => void deleteNotification(item)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <EmptyState
@@ -369,15 +479,15 @@ export function NotificationsPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Quick actions" description="Bulk inbox operations" />
+            <CardHeader title="Quick actions" description={admin ? 'Bulk notification management' : 'Bulk inbox operations'} />
             <CardBody className="grid gap-2">
-              <Button variant="secondary" size="sm" onClick={() => markAll(true)} disabled={unreadCount === 0}>
+              <Button variant="secondary" size="sm" loading={bulkReadPending} onClick={() => void handleMarkAllRead()} disabled={pending || unreadCount === 0}>
                 <CheckCheck size={14} /> Mark all read
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => markAll(false)} disabled={readCount === 0}>
+              <Button variant="secondary" size="sm" loading={bulkReadPending} onClick={() => void handleMarkAllUnread()} disabled={pending || readCount === 0}>
                 <Mail size={14} /> Mark all unread
               </Button>
-              <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50 hover:text-red-700" onClick={clearRead} disabled={readCount === 0}>
+              <Button variant="ghost" size="sm" loading={deletePending} className="text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => void clearRead()} disabled={pending || readCount === 0}>
                 <Trash2 size={14} /> Clear read
               </Button>
             </CardBody>
@@ -398,17 +508,23 @@ export function NotificationsPage() {
         footer={
           <>
             <Button variant="secondary" onClick={closeCompose}>Cancel</Button>
-            <Button type="submit" form="notification-form">Send notification</Button>
+            <Button type="submit" form="notification-form" loading={create.isPending}>Send notification</Button>
           </>
         }
       >
-        <form id="notification-form" onSubmit={createNotification} className="grid gap-4 sm:grid-cols-2">
+        <form id="notification-form" onSubmit={(event) => void createNotification(event)} className="grid gap-4 sm:grid-cols-2">
           <Field label="Title" htmlFor="notification-title">
             <Input id="notification-title" required value={form.title} onChange={(event) => setForm((previous) => ({ ...previous, title: event.target.value }))} />
           </Field>
           <Field label="Category" htmlFor="notification-category">
             <Select id="notification-category" value={form.category} onChange={(event) => setForm((previous) => ({ ...previous, category: event.target.value as NotificationCategory }))}>
-              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+              {apiCategories.map((item) => <option key={item} value={item}>{categoryLabel[item]}</option>)}
+            </Select>
+          </Field>
+          <Field label="Audience" htmlFor="notification-audience">
+            <Select id="notification-audience" value={form.audience} onChange={(event) => setForm((previous) => ({ ...previous, audience: event.target.value as Role }))}>
+              <option value="RESIDENT">Residents</option>
+              <option value="ADMIN">Admins</option>
             </Select>
           </Field>
           <div className="sm:col-span-2">

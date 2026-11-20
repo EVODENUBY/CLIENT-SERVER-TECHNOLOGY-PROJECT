@@ -47,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     onSuccess: (result) => {
+      queryClient.clear();
       queryClient.setQueryData(['auth', 'me'], result.data.user);
     }
   });
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ credential })
       }),
     onSuccess: (result) => {
+      queryClient.clear();
       queryClient.setQueryData(['auth', 'me'], result.data.user);
     }
   });
@@ -82,9 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useMutation({
     mutationFn: () => apiRequest<{ signedOut: boolean }>('/auth/logout', { method: 'POST' }),
     onSuccess: () => {
+      queryClient.clear();
       queryClient.setQueryData(['auth', 'me'], null);
-      queryClient.removeQueries({ queryKey: ['zones'] });
-      queryClient.removeQueries({ queryKey: ['trucks'] });
     }
   });
 

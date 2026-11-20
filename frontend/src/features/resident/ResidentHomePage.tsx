@@ -1,20 +1,61 @@
 import { ArrowRight, Bell, CalendarDays, CheckCircle2, Leaf, MapPin, Truck } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { PageTopPanel } from '../../components/layout/PageTopPanel';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { useAuth } from '../../hooks/useAuth';
+import { useNextPickup } from '../../hooks/useNextPickup';
+import { useNotifications } from '../../hooks/useNotifications';
+import { useMyPickups } from '../../hooks/usePickups';
+import { usePublishedSchedules } from '../../hooks/useSchedules';
+import { useOwnResident } from '../../hooks/useResidents';
 
-const upcoming = [
-  { day: 'FRI', date: '20', month: 'NOV', title: 'General waste collection', time: '7:00 AM – 10:00 AM', tone: 'green' },
-  { day: 'MON', date: '23', month: 'NOV', title: 'Recyclables collection', time: '8:00 AM – 11:00 AM', tone: 'teal' },
-  { day: 'FRI', date: '27', month: 'NOV', title: 'General waste collection', time: '7:00 AM – 10:00 AM', tone: 'green' }
-];
+function formatDate(value: string | null | undefined) {
+  if (!value) return 'No pickup scheduled';
+  return new Intl.DateTimeFormat('en-RW', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value));
+}
+
+function formatTime(value: string | null | undefined) {
+  if (!value) return 'Time TBC';
+  const [hour, minute = '00'] = value.split(':');
+  return `${hour.padStart(2, '0')}:${minute.slice(0, 2)}`;
+}
 
 export function ResidentHomePage() {
   const { user } = useAuth();
+  const residentQuery = useOwnResident();
+  const resident = residentQuery.data;
+  const zoneId = resident?.verifiedZoneId ?? '';
+  const scheduleZoneId = resident?.verifiedZoneId ?? resident?.requestedZoneId ?? '';
+  const nextPickupQuery = useNextPickup(zoneId);
+  const pickupsQuery = useMyPickups({ limit: 5 });
+  const schedulesQuery = usePublishedSchedules({ zoneId: scheduleZoneId || undefined, status: 'PUBLISHED', limit: 5 });
+  const unreadQuery = useNotifications({ unreadOnly: 'true', limit: 1 });
+
   const firstName = user?.fullName?.trim().split(' ')[0] || 'Resident';
+  const verified = resident?.verificationStatus === 'VERIFIED';
+  const zoneName = resident?.zoneName && resident.zoneName !== 'Unassigned' ? resident.zoneName : null;
+  const zoneTitle = residentQuery.isPending ? 'Loading zone...' : zoneName ?? 'Zone not assigned';
+  const zoneHeading = verified
+    ? 'Coverage confirmed'
+    : resident?.verificationStatus === 'REJECTED'
+      ? 'Request needs attention'
+      : 'Awaiting address verification';
+  const districtLabel = resident?.district ? `${resident.district}, Kigali` : 'Kigali';
+  const statusLabel = verified ? 'Verified' : resident?.verificationStatus === 'REJECTED' ? 'Rejected' : 'Pending';
+  const statusTone = verified ? 'success' : resident?.verificationStatus === 'REJECTED' ? 'danger' : 'warning';
+
+  const upcoming = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    return (pickupsQuery.data?.items ?? [])
+      .filter((pickup) => new Date(pickup.scheduledDate) >= startOfToday)
+      .slice(0, 3);
+  }, [pickupsQuery.data?.items]);
+
+  const nextPickup = nextPickupQuery.data;
 
   return (
     <div className="space-y-4 pb-6">
@@ -24,10 +65,10 @@ export function ResidentHomePage() {
         title={`Welcome back, ${firstName}!`}
         description="Together for a cleaner and greener Rwanda"
         actions={
-          <button type="button" aria-label="Notifications" className="relative rounded-full bg-white p-3 text-slate-700 shadow-sm transition hover:bg-emerald-50">
+          <Link to="/notifications" aria-label="Notifications" className="relative rounded-full bg-white p-3 text-slate-700 shadow-sm transition hover:bg-emerald-50">
             <Bell size={19} />
-            <i className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-          </button>
+            {(unreadQuery.data?.items.length ?? 0) > 0 && <i className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />}
+          </Link>
         }
       />
 
@@ -35,9 +76,17 @@ export function ResidentHomePage() {
         <Card className="min-h-[170px]">
           <CardHeader compact title="Your residential zone" description="Coverage linked to your verified address." />
           <CardBody className="px-4 py-4">
-            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={22} /></span><b className="text-sm text-ink">Zone not assigned</b></div>
-            <p className="mt-4 text-2xl font-black text-ink">Awaiting address verification</p>
-            <p className="mt-1 text-xs text-ink-muted">Your district is Gasabo, Kigali.</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={22} /></span><b className="text-sm text-ink">{zoneTitle}</b></div>
+              <Badge tone={statusTone}>{statusLabel}</Badge>
+            </div>
+            <p className="mt-4 text-2xl font-black text-ink">{zoneHeading}</p>
+            <p className="mt-1 text-xs text-ink-muted">
+              {verified ? `Verified zone · ${districtLabel}` : `Your district is ${districtLabel}.`}
+            </p>
+            {resident?.verificationNote && resident.verificationStatus === 'REJECTED' && (
+              <p className="mt-2 text-[11px] font-semibold text-red-700">{resident.verificationNote}</p>
+            )}
             <Link to="/resident/zone" className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-900 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-brand-950">View my zone <ArrowRight size={14} /></Link>
           </CardBody>
         </Card>
@@ -47,10 +96,12 @@ export function ResidentHomePage() {
           <div className="absolute inset-0 bg-gradient-to-r from-[#064e32]/90 via-[#087346]/75 to-[#39a65f]/30" />
           <div className="relative z-10 flex h-full flex-col justify-center px-5 py-5 text-white sm:px-7">
             <div className="flex items-center gap-2 text-sm font-extrabold"><CalendarDays size={20} /> Next pickup</div>
-            <h2 className="mt-3 text-2xl font-black leading-tight sm:text-3xl">Friday, Nov 20, 2026</h2>
-            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-50"><Truck size={17} /> Truck assignment pending</p>
+            <h2 className="mt-3 text-2xl font-black leading-tight sm:text-3xl">{formatDate(nextPickup?.nextPickupDate)}</h2>
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-50">
+              <Truck size={17} /> {nextPickup?.truckCode ? `Truck ${nextPickup.truckCode}` : 'Truck assignment pending'}
+            </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Badge tone="success" className="bg-white/90 text-emerald-900 ring-white/60">Scheduled</Badge>
+              <Badge tone={nextPickup ? 'success' : 'neutral'} className="bg-white/90 text-emerald-900 ring-white/60">{nextPickup ? 'Scheduled' : 'Unavailable'}</Badge>
               <Link to="/resident/pickups" className="inline-flex items-center gap-2 text-xs font-extrabold text-white hover:text-emerald-100">View pickup details <ArrowRight size={14} /></Link>
             </div>
           </div>
@@ -59,11 +110,18 @@ export function ResidentHomePage() {
 
       <section className="grid gap-3 xl:grid-cols-[1.12fr_1fr_.76fr]">
         <Card>
-          <CardHeader compact title="Your collection schedule" description="This month" />
+          <CardHeader compact title="Your collection schedule" description="Published windows for your zone" />
           <CardBody className="px-4 py-4">
-            <div className="grid grid-cols-7 text-center text-[10px] font-bold text-ink-muted">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
-            <div className="mt-3 grid grid-cols-7 place-items-center gap-y-2 text-sm font-bold text-ink">{['24', '25', '26', '27', '28', '29', '30'].map((date, index) => <span key={date} className={`grid h-9 w-9 place-items-center rounded-full ${index === 0 ? 'bg-brand-900 text-white shadow-md' : index === 2 ? 'bg-canvas text-ink-muted' : ''}`}>{date}</span>)}</div>
-            <div className="mt-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-xs font-bold text-emerald-900"><CheckCircle2 size={17} className="text-emerald-700" /> Next collection: Friday, November 20</div>
+            <div className="space-y-2">
+              {(schedulesQuery.data?.items ?? []).length ? (schedulesQuery.data?.items ?? []).map((schedule) => (
+                <div key={schedule.id} className="flex items-center justify-between gap-3 rounded-lg bg-canvas px-3 py-2">
+                  <p className="text-xs font-bold text-ink">{schedule.weekday.charAt(0) + schedule.weekday.slice(1).toLowerCase()}</p>
+                  <p className="text-[10px] font-semibold text-ink-muted">{formatTime(schedule.collectionTime)} · {schedule.truckCode}</p>
+                </div>
+              )) : (
+                <p className="rounded-lg bg-canvas px-3 py-3 text-[11px] font-semibold text-ink-muted">No published schedule for your zone yet.</p>
+              )}
+            </div>
             <Link to="/resident/schedules" className="mt-4 inline-flex items-center gap-2 text-xs font-extrabold text-emerald-700 hover:text-emerald-800">Full schedule <ArrowRight size={14} /></Link>
           </CardBody>
         </Card>
@@ -71,18 +129,20 @@ export function ResidentHomePage() {
         <Card>
           <CardHeader
             compact
-            title="Collection history"
-            description="Upcoming service dates"
-            action={<Link to="/resident/history" className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800">View all <ArrowRight className="ml-1 inline" size={13} /></Link>}
+            title="Upcoming pickups"
+            description="Your next collection stops"
+            action={<Link to="/resident/pickups" className="text-xs font-extrabold text-emerald-700 hover:text-emerald-800">View all <ArrowRight className="ml-1 inline" size={13} /></Link>}
           />
           <CardBody className="divide-y divide-line px-4 py-4">
-            {upcoming.map((item) => (
-              <div key={item.date} className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
+            {upcoming.length ? upcoming.map((pickup) => (
+              <div key={pickup.id} className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
                 <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
-                <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink">{item.title}</p><p className="mt-1 text-[10px] text-ink-muted">{item.day}, {item.date} {item.month} · {item.time}</p></div>
-                <Badge tone="success">Scheduled</Badge>
+                <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink">{formatDate(pickup.scheduledDate)}</p><p className="mt-1 text-[10px] text-ink-muted">{formatTime(pickup.collectionTime)} · {pickup.truckCode}</p></div>
+                <Badge tone="info">Scheduled</Badge>
               </div>
-            ))}
+            )) : (
+              <p className="py-4 text-[11px] font-semibold text-ink-muted">No upcoming pickups recorded for your zone.</p>
+            )}
           </CardBody>
         </Card>
 

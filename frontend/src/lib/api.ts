@@ -1,6 +1,7 @@
 import type { PaginationMeta } from '../types/api';
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const baseUrl = apiBaseUrl;
 
 export interface ApiSuccess<T> {
   success: true;
@@ -79,4 +80,16 @@ export function toListResult<T>(result: ApiSuccess<T[]>): ListResult<T> {
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+export function buildQueryParams(values: object): string {
+  const params = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== null && value !== '') {
+      params.set(key, String(value));
+    }
+  }
+
+  return params.toString();
 }
