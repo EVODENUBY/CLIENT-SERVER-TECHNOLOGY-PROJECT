@@ -59,7 +59,7 @@ export async function findActiveUser(userId: string): Promise<UserDocument | nul
   return User.findOne({ _id: userId, accountStatus: 'ACTIVE' });
 }
 
-export async function registerResident(input: RegisterInput): Promise<AuthResult> {
+export async function registerResident(input: RegisterInput): Promise<UserDocument> {
   const normalizedEmail = normalizeText(input.email);
 
   if (await User.exists({ normalizedEmail })) {
@@ -81,7 +81,7 @@ export async function registerResident(input: RegisterInput): Promise<AuthResult
     verificationStatus: 'PENDING'
   });
 
-  return { user, token: signToken(user) };
+  return user;
 }
 
 export async function login(input: LoginInput): Promise<AuthResult> {

@@ -95,7 +95,7 @@ export const openapiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Register a resident',
-        description: 'Creates a RESIDENT account and pending zone assignment. Administrator self-registration is rejected.',
+        description: 'Creates a RESIDENT account and pending zone assignment. No session cookie is set; sign in after registration. Administrator self-registration is rejected.',
         responses: {
           201: { description: 'Registered', content: jsonContent({ $ref: '#/components/schemas/AuthResponse' }) },
            400: errorResponse('Validation failed'),
