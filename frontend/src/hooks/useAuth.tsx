@@ -61,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
       });
     },
-    onSuccess: (result) => {
-      queryClient.setQueryData(['auth', 'me'], result.data.user);
+    onSuccess: () => {
+      queryClient.setQueryData(['auth', 'me'], null);
     }
   });
 

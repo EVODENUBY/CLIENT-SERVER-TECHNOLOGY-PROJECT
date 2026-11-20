@@ -19,18 +19,26 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
-  const { login, register: registerAccount } = useAuth();
+  const { login, register: registerAccount, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>(location.pathname === '/register' ? 'signup' : 'login');
   const [showPassword, setShowPassword] = useState(false);
-  const [authNotice, setAuthNotice] = useState('');
+  const locationState = location.state as { from?: string; notice?: string } | null;
+  const [authNotice, setAuthNotice] = useState(locationState?.notice ?? '');
   const authImage = '/login.png';
-  const redirectTo = (location.state as { from?: string } | null)?.from;
+  const redirectTo = locationState?.from;
   const loginForm = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
   const signupForm = useForm<RegisterValues>({ resolver: zodResolver(registerSchema), defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' } });
   const submitLogin = async (values: LoginValues) => { try { const result = await login.mutateAsync(values); navigate(redirectTo ?? (result.data.user.role === 'ADMIN' ? '/admin' : '/resident'), { replace: true }); } catch { /* mutation exposes its error below */ } };
-  const submitSignup = async (values: RegisterValues) => { try { await registerAccount.mutateAsync(values); navigate('/resident', { replace: true }); } catch { /* mutation exposes its error below */ } };
+  const submitSignup = async (values: RegisterValues) => {
+    try {
+      await registerAccount.mutateAsync(values);
+      await logout.mutateAsync().catch(() => undefined);
+      setTab('login');
+      setAuthNotice('Your account has been created. Please sign in.');
+    } catch { /* mutation exposes its error below */ }
+  };
   const error = tab === 'login' ? login.error : registerAccount.error;
 
   return <div className="auth-screen relative min-h-screen overflow-hidden">
