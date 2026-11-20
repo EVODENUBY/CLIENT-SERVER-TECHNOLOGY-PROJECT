@@ -19,8 +19,7 @@ function setSessionCookie(res: Response, token: string): void {
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
-  const { user, token } = await registerResident(req.body);
-  setSessionCookie(res, token);
+  const user = await registerResident(req.body);
   res.status(201).json(created({ user: user.toJSON() }, 'Resident registered'));
 }
 
