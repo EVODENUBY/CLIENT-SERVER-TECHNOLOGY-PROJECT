@@ -9,6 +9,7 @@ import { paginationMeta, type Pagination } from '../../utils/pagination';
 import {
   dateFromYmd,
   deadlineForDate,
+  deadlineForEndTime,
   datesForWeekday,
   todayInTimeZone,
   weekdayFromDate,
@@ -19,8 +20,8 @@ import { notifyAdmins, notifyUsers, type NotificationInput } from '../notificati
 type PopulatedPickup = Record<string, unknown> & {
   _id: unknown;
   zoneId?: { _id?: unknown; name?: string } | string;
-  truckId?: { _id?: unknown; fleetCode?: string; displayName?: string | null } | string;
-  scheduleId?: { _id?: unknown; collectionTime?: string | null; weekday?: string } | string;
+  truckId?: { _id?: unknown; fleetCode?: string; registrationNumber?: string; displayName?: string | null } | string;
+  scheduleId?: { _id?: unknown; startTime?: string | null; endTime?: string | null; weekday?: string } | string;
 };
 
 export interface EnrichedPickup extends Record<string, unknown> {
@@ -32,7 +33,9 @@ export interface EnrichedPickup extends Record<string, unknown> {
   zoneName: string;
   truckId: string;
   truckCode: string;
-  collectionTime: string | null;
+  truckRegistrationNumber: string | null;
+  startTime: string | null;
+  endTime: string | null;
 }
 
 export interface CreatePickupInput {
@@ -68,7 +71,7 @@ async function buildFilter(options: PickupListOptions): Promise<FilterQuery<IPic
     const pattern = new RegExp(options.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     const [matchingZones, matchingTrucks] = await Promise.all([
       Zone.find({ name: pattern }).select('_id').lean(),
-      Truck.find({ $or: [{ fleetCode: pattern }, { displayName: pattern }] }).select('_id').lean()
+      Truck.find({ $or: [{ fleetCode: pattern }, { registrationNumber: pattern }, { displayName: pattern }] }).select('_id').lean()
     ]);
 
     filter.$and = [
@@ -107,17 +110,26 @@ function enrichPickup(value: PopulatedPickup): EnrichedPickup {
     scheduleId: populatedId(value.scheduleId),
     zoneName: zone?.name ?? 'Unknown zone',
     truckCode: truck?.fleetCode ?? 'Unknown truck',
+    truckRegistrationNumber: truck?.registrationNumber ?? null,
     truckName: truck?.displayName ?? null,
-    collectionTime: schedule?.collectionTime ?? null,
-    weekday: schedule?.weekday ?? null
+    startTime: (base.startTime as string | null) ?? schedule?.startTime ?? null,
+    endTime: (base.endTime as string | null) ?? schedule?.endTime ?? null,
+    weekday: (base.weekday as string | null) ?? schedule?.weekday ?? null
   };
 }
 
 const PICKUP_POPULATE = [
   { path: 'zoneId', select: 'name' },
-  { path: 'truckId', select: 'fleetCode displayName' },
-  { path: 'scheduleId', select: 'collectionTime weekday' }
+  { path: 'truckId', select: 'fleetCode registrationNumber displayName' },
+  { path: 'scheduleId', select: 'startTime endTime weekday' }
 ];
+
+function deadlineForWindow(scheduledDate: Date, endTime: string | null | undefined): Date {
+  return (
+    deadlineForEndTime(scheduledDate, endTime) ??
+    deadlineForDate(scheduledDate, env.PICKUP_DEADLINE_HOUR, env.PICKUP_DEADLINE_MINUTE)
+  );
+}
 
 export async function listPickups(options: PickupListOptions) {
   const filter = await buildFilter(options);
@@ -187,11 +199,9 @@ export async function createPickupForSchedule(input: CreatePickupInput) {
       zoneId: schedule.zoneId,
       truckId: schedule.truckId,
       scheduledDate,
-      expectedDeadline: deadlineForDate(
-        scheduledDate,
-        env.PICKUP_DEADLINE_HOUR,
-        env.PICKUP_DEADLINE_MINUTE
-      ),
+      startTime: schedule.startTime ?? null,
+      endTime: schedule.endTime ?? null,
+      expectedDeadline: deadlineForWindow(scheduledDate, schedule.endTime),
       status: 'PENDING',
       completedAt: null,
       statusReason: null,
@@ -231,11 +241,9 @@ export async function generatePickupsForSchedule(scheduleId: string, days = env.
           zoneId: schedule.zoneId,
           truckId: schedule.truckId,
           scheduledDate,
-          expectedDeadline: deadlineForDate(
-            scheduledDate,
-            env.PICKUP_DEADLINE_HOUR,
-            env.PICKUP_DEADLINE_MINUTE
-          ),
+          startTime: schedule.startTime ?? null,
+          endTime: schedule.endTime ?? null,
+          expectedDeadline: deadlineForWindow(scheduledDate, schedule.endTime),
           status: 'PENDING' as const,
           completedAt: null,
           statusReason: null,
@@ -286,7 +294,7 @@ export async function markOverduePickups() {
   const now = new Date();
   const candidates = await Pickup.find({
     status: 'PENDING',
-    expectedDeadline: { $lt: now }
+    expectedDeadline: { $ne: null, $lt: now }
   })
     .limit(500)
     .lean();
@@ -303,7 +311,7 @@ export async function markOverduePickups() {
     {
       $set: {
         status: 'MISSED',
-        statusReason: 'Deadline passed without completion',
+        statusReason: 'Collection window ended without completion',
         recordedBy: null
       }
     }

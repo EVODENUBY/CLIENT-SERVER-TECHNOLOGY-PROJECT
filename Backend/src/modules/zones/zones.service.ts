@@ -10,9 +10,13 @@ import { paginationMeta, type Pagination } from '../../utils/pagination';
 import {
   dateFromYmd,
   datesForWeekday,
+  deadlineForDate,
+  deadlineForEndTime,
+  isValidTimeWindow,
   todayInTimeZone,
   weekdayFromDate
 } from '../../utils/scheduleDates';
+import { markOverduePickups } from '../pickups/pickups.service';
 
 const PUBLIC_FIELDS = 'name description addressLabel isActive createdAt updatedAt';
 
@@ -129,21 +133,32 @@ export async function deactivateZone(id: string) {
   return zone;
 }
 
-type NextPickupTruck = { _id?: unknown; fleetCode?: string; displayName?: string | null };
-type NextPickupSchedule = { _id?: unknown; weekday?: string; collectionTime?: string | null; truckId?: NextPickupTruck };
+type NextPickupTruck = {
+  _id?: unknown;
+  fleetCode?: string;
+  registrationNumber?: string;
+  displayName?: string | null;
+};
+type NextPickupSchedule = {
+  _id?: unknown;
+  weekday?: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  truckId?: NextPickupTruck;
+};
 type NextPickupPickup = {
   _id: unknown;
   scheduledDate: Date;
+  startTime?: string | null;
+  endTime?: string | null;
   expectedDeadline: Date | null;
   status: string;
   scheduleId?: NextPickupSchedule | string;
   truckId?: NextPickupTruck | string;
 };
 
-function nextPickupStatus(status: string, date: Date): string {
+function nextPickupStatus(date: Date): string {
   const today = todayInTimeZone(env.APP_TIMEZONE);
-  if (status === 'COMPLETED') return 'completed';
-  if (status === 'MISSED') return 'missed';
   return date.toISOString().slice(0, 10) === today ? 'today' : 'scheduled';
 }
 
@@ -152,7 +167,16 @@ function truckLabel(truck?: NextPickupTruck | string | null) {
   return truck.displayName || truck.fleetCode || 'Unassigned';
 }
 
+function windowDeadline(date: Date, endTime: string | null | undefined): Date {
+  return (
+    deadlineForEndTime(date, endTime) ??
+    deadlineForDate(date, env.PICKUP_DEADLINE_HOUR, env.PICKUP_DEADLINE_MINUTE)
+  );
+}
+
 export async function getNextPickup(id: string) {
+  await markOverduePickups();
+
   const zone = await Zone.findOne({ _id: id, isActive: true }).lean();
 
   if (!zone) {
@@ -165,64 +189,111 @@ export async function getNextPickup(id: string) {
   const pickups = await Pickup.find({
     zoneId: id,
     scheduledDate: { $gte: start },
-    status: { $in: ['PENDING', 'COMPLETED', 'MISSED'] }
+    status: { $in: ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'] }
   })
-    .populate({ path: 'scheduleId', select: 'weekday collectionTime truckId' })
-    .populate({ path: 'truckId', select: 'fleetCode displayName' })
+    .populate({ path: 'scheduleId', select: 'weekday startTime endTime truckId' })
+    .populate({ path: 'truckId', select: 'fleetCode registrationNumber displayName' })
     .sort({ scheduledDate: 1 })
-    .limit(20)
+    .limit(50)
     .lean();
 
+  const blockedDates = new Set<string>();
+
   for (const row of pickups as unknown as NextPickupPickup[]) {
-    if (row.status === 'PENDING' && row.expectedDeadline && row.expectedDeadline.getTime() < now.getTime()) {
+    const scheduledYmd = row.scheduledDate.toISOString().slice(0, 10);
+
+    if (row.status !== 'PENDING') {
+      blockedDates.add(scheduledYmd);
       continue;
     }
 
     const schedule = typeof row.scheduleId === 'string' ? undefined : row.scheduleId;
     const truck = typeof row.truckId === 'string' ? undefined : row.truckId ?? schedule?.truckId;
+    const deadline = row.expectedDeadline ?? windowDeadline(row.scheduledDate, row.endTime ?? schedule?.endTime);
+
+    if (deadline && deadline.getTime() <= now.getTime()) {
+      blockedDates.add(scheduledYmd);
+      continue;
+    }
 
     return {
       zoneId: id,
       zoneName: zone.name,
       nextPickupDate: row.scheduledDate,
       weekday: weekdayFromDate(row.scheduledDate),
-      collectionTime: schedule?.collectionTime ?? null,
+      startTime: row.startTime ?? schedule?.startTime ?? null,
+      endTime: row.endTime ?? schedule?.endTime ?? null,
+      expectedDeadline: deadline,
       truckCode: truck?.fleetCode ?? null,
+      truckRegistrationNumber: truck?.registrationNumber ?? null,
       truckName: truckLabel(truck),
       scheduleId: schedule ? String(schedule._id) : null,
-      status: nextPickupStatus(row.status, row.scheduledDate)
+      status: nextPickupStatus(row.scheduledDate)
     };
   }
 
   const schedules = await Schedule.find({ zoneId: id, status: 'PUBLISHED' })
-    .populate({ path: 'truckId', select: 'fleetCode displayName' })
+    .populate({ path: 'truckId', select: 'fleetCode registrationNumber displayName' })
     .sort({ createdAt: -1 })
     .lean();
 
-  for (const schedule of schedules as unknown as Array<Record<string, unknown> & { _id: unknown; weekday: string; collectionTime: string | null; truckId?: NextPickupTruck }>) {
-    const dates = datesForWeekday(schedule.weekday as Weekday, env.PICKUP_HORIZON_DAYS, todayYmd);
-    const date = dates.find(
-      (candidate) =>
-        candidate.toISOString().slice(0, 10) !== todayYmd ||
-        now.getTime() <= new Date(`${todayYmd}T${String(env.PICKUP_DEADLINE_HOUR).padStart(2, '0')}:${String(env.PICKUP_DEADLINE_MINUTE).padStart(2, '0')}:00.000Z`).getTime()
-    );
+  const candidates: Array<{
+    date: Date;
+    deadline: Date;
+    schedule: Record<string, unknown> & {
+      _id: unknown;
+      weekday: string;
+      startTime?: string | null;
+      endTime?: string | null;
+      truckId?: NextPickupTruck;
+    };
+  }> = [];
 
-    if (!date) {
+  for (const schedule of schedules as unknown as Array<Record<string, unknown> & {
+    _id: unknown;
+    weekday: string;
+    startTime?: string | null;
+    endTime?: string | null;
+    truckId?: NextPickupTruck;
+  }>) {
+    if (!isValidTimeWindow(schedule.startTime ?? null, schedule.endTime ?? null)) {
       continue;
     }
 
-    return {
-      zoneId: id,
-      zoneName: zone.name,
-      nextPickupDate: date,
-      weekday: schedule.weekday,
-      collectionTime: schedule.collectionTime,
-      truckCode: schedule.truckId?.fleetCode ?? null,
-      truckName: truckLabel(schedule.truckId),
-      scheduleId: String(schedule._id),
-      status: 'scheduled'
-    };
+    const dates = datesForWeekday(schedule.weekday as Weekday, env.PICKUP_HORIZON_DAYS, todayYmd);
+
+    for (const date of dates) {
+      if (blockedDates.has(date.toISOString().slice(0, 10))) {
+        continue;
+      }
+
+      const deadline = windowDeadline(date, schedule.endTime);
+      if (deadline.getTime() > now.getTime()) {
+        candidates.push({ date, deadline, schedule });
+        break;
+      }
+    }
   }
 
-  throw ApiError.notFound('No published pickup is available for this zone', 'NEXT_PICKUP_NOT_FOUND');
+  candidates.sort((a, b) => a.deadline.getTime() - b.deadline.getTime());
+  const next = candidates[0];
+
+  if (!next) {
+    throw ApiError.notFound('No published pickup is available for this zone', 'NEXT_PICKUP_NOT_FOUND');
+  }
+
+  return {
+    zoneId: id,
+    zoneName: zone.name,
+    nextPickupDate: next.date,
+    weekday: next.schedule.weekday,
+    startTime: next.schedule.startTime ?? null,
+    endTime: next.schedule.endTime ?? null,
+    expectedDeadline: next.deadline,
+    truckCode: next.schedule.truckId?.fleetCode ?? null,
+    truckRegistrationNumber: next.schedule.truckId?.registrationNumber ?? null,
+    truckName: truckLabel(next.schedule.truckId),
+    scheduleId: String(next.schedule._id),
+    status: nextPickupStatus(next.date)
+  };
 }

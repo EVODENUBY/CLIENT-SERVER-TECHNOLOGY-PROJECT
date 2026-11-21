@@ -468,7 +468,7 @@ export const openapiSpec = {
         properties: {
           id: { type: 'string', example: '507f1f77bcf86cd799439011' },
           authSubject: { type: 'string' },
-          fullName: { type: 'string', example: 'Jane Doe' },
+          fullName: { type: 'string', example: 'evode muyisingize' },
           email: { type: 'string', format: 'email' },
           role: { type: 'string', enum: ['ADMIN', 'RESIDENT'] },
           accountStatus: { type: 'string', enum: ['ACTIVE', 'SUSPENDED'] },

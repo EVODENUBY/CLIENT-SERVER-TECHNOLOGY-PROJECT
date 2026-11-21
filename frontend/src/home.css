@@ -1200,12 +1200,16 @@ button.site-search-button {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   color: #e3efeb;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
-.site-social-x {
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1;
+.site-social-link:hover,
+.site-social-link:focus-visible {
+  border-color: rgba(255, 255, 255, 0.48);
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  outline: none;
+  transform: translateY(-2px);
 }
 
 .site-footer-column h3,

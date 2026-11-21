@@ -12,6 +12,7 @@ import {
   Send,
   Sun,
   Truck,
+  Twitter,
   Users,
   X
 } from 'lucide-react';
@@ -24,11 +25,18 @@ import {
   homeNavItems
 } from '../../data/homePageData';
 import type { HomeNavItem } from '../../data/homePageData';
-import { sampleSchedules } from '../../data/landingPageData';
 import { useAuth } from '../../hooks/useAuth';
+import { usePublicOverview } from '../../hooks/usePublicOverview';
+import { formatDate, formatTimeWindow, formatTruckIdentity } from '../../lib/format';
 import { PwcsMark } from './PwcsMark';
 
 const sectionIds = ['home', 'about', 'zones', 'contact'];
+
+const socialLinks = [
+  { label: 'X', href: 'https://x.com/evodeSTACK', icon: Twitter },
+  { label: 'Instagram', href: 'https://www.instagram.com/evodenuby/', icon: Instagram },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/evode-muyisingizemwese/', icon: Linkedin }
+] as const;
 
 type Theme = 'light' | 'dark';
 
@@ -36,7 +44,7 @@ function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light';
   const stored = window.localStorage.getItem('pwcs-theme');
   if (stored === 'light' || stored === 'dark') return stored;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'light';
 }
 
 interface HashLinkProps {
@@ -79,6 +87,7 @@ function PublicBrand({ compact = false }: { compact?: boolean }) {
 
 export function PublicLayout() {
   const { user, status } = useAuth();
+  const overview = usePublicOverview();
   const location = useLocation();
   const reduceMotion = useReducedMotion();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -93,9 +102,21 @@ export function PublicLayout() {
   const isHome = location.pathname === '/';
   const searchNeedle = searchQuery.trim().toLowerCase();
   const searchTerms = searchNeedle.split(/\s+/).filter(Boolean);
-  const searchResults = sampleSchedules.filter((schedule) => {
+  const zones = overview.data?.zones ?? [];
+  const searchResults = zones.filter((zone) => {
     if (!searchTerms.length) return true;
-    const haystack = `${schedule.zone} ${schedule.areas} ${schedule.truck} ${schedule.day} ${schedule.nextPickup} ${schedule.status}`.toLowerCase();
+    const pickup = zone.nextPickup;
+    const haystack = [
+      zone.name,
+      zone.addressLabel ?? '',
+      zone.description ?? '',
+      pickup?.truckName ?? '',
+      pickup?.truckRegistrationNumber ?? '',
+      pickup?.weekday ?? '',
+      pickup?.status ?? ''
+    ]
+      .join(' ')
+      .toLowerCase();
     return searchTerms.every((term) => haystack.includes(term));
   });
 
@@ -355,15 +376,19 @@ export function PublicLayout() {
               <Leaf size={16} strokeWidth={2.3} /> Clean City starts with You
             </p>
             <div className="site-footer-socials" aria-label="PWCS social media">
-              <span className="site-social-link" role="img" aria-label="X">
-                <span className="site-social-x" aria-hidden="true">X</span>
-              </span>
-              <span className="site-social-link" role="img" aria-label="Instagram">
-                <Instagram size={17} strokeWidth={2} aria-hidden="true" />
-              </span>
-              <span className="site-social-link" role="img" aria-label="LinkedIn">
-                <Linkedin size={17} strokeWidth={2} aria-hidden="true" />
-              </span>
+              {socialLinks.map(({ label, href, icon: Icon }) => (
+                <a
+                  key={label}
+                  className="site-social-link"
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                  title={label}
+                >
+                  <Icon size={17} strokeWidth={2} aria-hidden="true" />
+                </a>
+              ))}
             </div>
           </div>
 
@@ -503,21 +528,27 @@ export function PublicLayout() {
 
               <div className="site-search-results" aria-live="polite">
                 {searchResults.length ? (
-                  searchResults.map((schedule) => (
-                    <article className="site-search-result" key={schedule.id}>
+                  searchResults.map((zone) => (
+                    <article className="site-search-result" key={zone.id}>
                       <span className="site-search-result-icon">
                         <MapPin size={18} strokeWidth={2.3} />
                       </span>
                       <div className="site-search-result-copy">
-                        <strong>{schedule.zone}</strong>
-                        <small>{schedule.areas}</small>
+                        <strong>{zone.name}</strong>
+                        <small>{zone.addressLabel ?? zone.description ?? 'Published service zone'}</small>
                       </div>
                       <div className="site-search-result-meta">
                         <span>
-                          <CalendarDays size={13} strokeWidth={2.2} /> {schedule.nextPickup}
+                          <CalendarDays size={13} strokeWidth={2.2} />
+                          {zone.nextPickup
+                            ? `${formatDate(zone.nextPickup.nextPickupDate)} · ${formatTimeWindow(zone.nextPickup.startTime, zone.nextPickup.endTime)}`
+                            : 'No pickup published'}
                         </span>
                         <span>
-                          <Truck size={13} strokeWidth={2.2} /> {schedule.truck}
+                          <Truck size={13} strokeWidth={2.2} />
+                          {zone.nextPickup
+                            ? formatTruckIdentity(zone.nextPickup.truckName, zone.nextPickup.truckRegistrationNumber)
+                            : 'Unassigned'}
                         </span>
                       </div>
                     </article>
@@ -525,8 +556,12 @@ export function PublicLayout() {
                 ) : (
                   <div className="site-search-empty">
                     <Search size={22} strokeWidth={2.2} />
-                    <strong>No matching zone</strong>
-                    <p>Try a zone name, estate, street, or truck number like PWCS-07.</p>
+                    <strong>{overview.isError ? 'Zone lookup unavailable' : 'No matching zone'}</strong>
+                    <p>
+                      {overview.isError
+                        ? 'The public service data could not be loaded. Please try again.'
+                        : 'Try a zone name, estate, street, or assigned truck.'}
+                    </p>
                   </div>
                 )}
               </div>
@@ -535,7 +570,7 @@ export function PublicLayout() {
                 <span>
                   {searchNeedle
                     ? `${searchResults.length} ${searchResults.length === 1 ? 'match' : 'matches'}`
-                    : `All ${sampleSchedules.length} zones`}
+                    : `All ${zones.length} zones`}
                 </span>
                 <Link to="/schedule" onClick={closeSearch} className="site-search-dialog-link">
                   Open full schedule <ArrowRight size={14} strokeWidth={2.3} />

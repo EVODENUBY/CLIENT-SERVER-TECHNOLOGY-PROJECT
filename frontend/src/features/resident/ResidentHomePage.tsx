@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, CalendarDays, CheckCircle2, Leaf, MapPin, Truck } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, CheckCircle2, Clock3, Leaf, MapPin, Truck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,16 +11,22 @@ import { useNotifications } from '../../hooks/useNotifications';
 import { useMyPickups } from '../../hooks/usePickups';
 import { usePublishedSchedules } from '../../hooks/useSchedules';
 import { useOwnResident } from '../../hooks/useResidents';
+import { formatTimeWindow, formatTruckIdentity } from '../../lib/format';
+import type { Pickup } from '../../types/api';
 
 function formatDate(value: string | null | undefined) {
   if (!value) return 'No pickup scheduled';
   return new Intl.DateTimeFormat('en-RW', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value));
 }
 
-function formatTime(value: string | null | undefined) {
-  if (!value) return 'Time TBC';
-  const [hour, minute = '00'] = value.split(':');
-  return `${hour.padStart(2, '0')}:${minute.slice(0, 2)}`;
+function isEndedPickup(pickup: Pickup) {
+  if (pickup.status !== 'PENDING') return true;
+  if (!pickup.expectedDeadline) return false;
+  return new Date(pickup.expectedDeadline).getTime() <= Date.now();
+}
+
+function pickupStatusLabel(pickup: Pickup) {
+  return pickup.status.charAt(0) + pickup.status.slice(1).toLowerCase();
 }
 
 export function ResidentHomePage() {
@@ -47,18 +53,20 @@ export function ResidentHomePage() {
   const statusLabel = verified ? 'Verified' : resident?.verificationStatus === 'REJECTED' ? 'Rejected' : 'Pending';
   const statusTone = verified ? 'success' : resident?.verificationStatus === 'REJECTED' ? 'danger' : 'warning';
 
-  const upcoming = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    return (pickupsQuery.data?.items ?? [])
-      .filter((pickup) => new Date(pickup.scheduledDate) >= startOfToday)
-      .slice(0, 3);
-  }, [pickupsQuery.data?.items]);
+  const upcoming = useMemo(
+    () => (pickupsQuery.data?.items ?? []).filter((pickup) => !isEndedPickup(pickup)).slice(0, 3),
+    [pickupsQuery.data?.items]
+  );
+
+  const lastEnded = useMemo(
+    () => (pickupsQuery.data?.items ?? []).find(isEndedPickup) ?? null,
+    [pickupsQuery.data?.items]
+  );
 
   const nextPickup = nextPickupQuery.data;
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="resident-dashboard-scale space-y-4 pb-6">
       <PageTopPanel
         compact
         kicker="Resident portal"
@@ -72,8 +80,8 @@ export function ResidentHomePage() {
         }
       />
 
-      <section className="grid gap-3 xl:grid-cols-[.84fr_1.5fr]">
-        <Card className="min-h-[170px]">
+      <section className="grid grid-cols-[.84fr_1.5fr] gap-3">
+        <Card className="min-h-[170px] min-w-0">
           <CardHeader compact title="Your residential zone" description="Coverage linked to your verified address." />
           <CardBody className="px-4 py-4">
             <div className="flex items-center justify-between gap-3">
@@ -91,15 +99,23 @@ export function ResidentHomePage() {
           </CardBody>
         </Card>
 
-        <section className="relative min-h-[170px] overflow-hidden rounded-xl border border-line shadow-sm">
+        <section className="relative min-h-[170px] min-w-0 overflow-hidden rounded-xl border border-line shadow-sm">
           <img src="/banner.png" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#064e32]/90 via-[#087346]/75 to-[#39a65f]/30" />
           <div className="relative z-10 flex h-full flex-col justify-center px-5 py-5 text-white sm:px-7">
             <div className="flex items-center gap-2 text-sm font-extrabold"><CalendarDays size={20} /> Next pickup</div>
             <h2 className="mt-3 text-2xl font-black leading-tight sm:text-3xl">{formatDate(nextPickup?.nextPickupDate)}</h2>
             <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-50">
-              <Truck size={17} /> {nextPickup?.truckCode ? `Truck ${nextPickup.truckCode}` : 'Truck assignment pending'}
+              <Clock3 size={17} /> {formatTimeWindow(nextPickup?.startTime, nextPickup?.endTime)}
             </p>
+            <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-emerald-50/90">
+              <Truck size={15} /> {nextPickup ? formatTruckIdentity(nextPickup.truckName, nextPickup.truckRegistrationNumber) : 'Truck assignment pending'}
+            </p>
+            {lastEnded && (
+              <p className="mt-2 text-[11px] font-semibold text-emerald-50/80">
+                Last collection: {formatDate(lastEnded.scheduledDate)} · {pickupStatusLabel(lastEnded)}
+              </p>
+            )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Badge tone={nextPickup ? 'success' : 'neutral'} className="bg-white/90 text-emerald-900 ring-white/60">{nextPickup ? 'Scheduled' : 'Unavailable'}</Badge>
               <Link to="/resident/pickups" className="inline-flex items-center gap-2 text-xs font-extrabold text-white hover:text-emerald-100">View pickup details <ArrowRight size={14} /></Link>
@@ -108,15 +124,15 @@ export function ResidentHomePage() {
         </section>
       </section>
 
-      <section className="grid gap-3 xl:grid-cols-[1.12fr_1fr_.76fr]">
-        <Card>
+      <section className="grid grid-cols-[1.12fr_1fr_.76fr] gap-3">
+        <Card className="min-w-0">
           <CardHeader compact title="Your collection schedule" description="Published windows for your zone" />
           <CardBody className="px-4 py-4">
             <div className="space-y-2">
               {(schedulesQuery.data?.items ?? []).length ? (schedulesQuery.data?.items ?? []).map((schedule) => (
                 <div key={schedule.id} className="flex items-center justify-between gap-3 rounded-lg bg-canvas px-3 py-2">
                   <p className="text-xs font-bold text-ink">{schedule.weekday.charAt(0) + schedule.weekday.slice(1).toLowerCase()}</p>
-                  <p className="text-[10px] font-semibold text-ink-muted">{formatTime(schedule.collectionTime)} · {schedule.truckCode}</p>
+                  <p className="text-[10px] font-semibold text-ink-muted">{formatTimeWindow(schedule.startTime, schedule.endTime)} · {schedule.truckName ?? schedule.truckCode}</p>
                 </div>
               )) : (
                 <p className="rounded-lg bg-canvas px-3 py-3 text-[11px] font-semibold text-ink-muted">No published schedule for your zone yet.</p>
@@ -126,7 +142,7 @@ export function ResidentHomePage() {
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader
             compact
             title="Upcoming pickups"
@@ -137,7 +153,7 @@ export function ResidentHomePage() {
             {upcoming.length ? upcoming.map((pickup) => (
               <div key={pickup.id} className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
                 <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
-                <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink">{formatDate(pickup.scheduledDate)}</p><p className="mt-1 text-[10px] text-ink-muted">{formatTime(pickup.collectionTime)} · {pickup.truckCode}</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-ink">{formatDate(pickup.scheduledDate)}</p><p className="mt-1 text-[10px] text-ink-muted">{formatTimeWindow(pickup.startTime, pickup.endTime)} · {pickup.truckName ?? pickup.truckCode}</p></div>
                 <Badge tone="info">Scheduled</Badge>
               </div>
             )) : (
@@ -146,7 +162,7 @@ export function ResidentHomePage() {
           </CardBody>
         </Card>
 
-        <Card className="bg-green-50">
+        <Card className="min-w-0 bg-green-50">
           <CardBody className="px-4 py-4 text-center">
             <Leaf className="mx-auto text-emerald-700" size={26} />
             <h2 className="mt-3 text-xl font-black leading-tight text-emerald-950">Keep our city<br />clean & green!</h2>
@@ -156,7 +172,7 @@ export function ResidentHomePage() {
         </Card>
       </section>
 
-      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative flex min-h-[140px] items-center overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative flex min-h-[140px] w-full items-center overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
         <img src="/dashbaordfooterbanner.png" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#061a12]/90 via-[#061a12]/60 to-transparent" />
         <div className="relative z-10 max-w-[520px] px-6 py-5 text-white sm:px-9">

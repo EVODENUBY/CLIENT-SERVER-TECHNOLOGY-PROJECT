@@ -7,7 +7,7 @@ import { isDuplicateKeyError } from '../../utils/mongoErrors';
 import { normalizeText } from '../../utils/normalize';
 import { paginationMeta, type Pagination } from '../../utils/pagination';
 import { notifyAdmins, notifyUsers } from '../notifications/notification.service';
-import { listPickups } from '../pickups/pickups.service';
+import { listPickups, markOverduePickups } from '../pickups/pickups.service';
 
 type PopulatedResident = Record<string, unknown> & {
   _id: unknown;
@@ -185,6 +185,7 @@ export async function getMyPickups(userId: string, options: MyPickupListOptions)
     return { items: [], meta: paginationMeta(options, 0) };
   }
 
+  await markOverduePickups();
   return listPickups({ ...options, zoneId: resident.verifiedZoneId });
 }
 

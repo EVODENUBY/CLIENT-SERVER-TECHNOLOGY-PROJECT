@@ -31,9 +31,11 @@ export async function create(req: Request, res: Response): Promise<void> {
 
   await recordAudit(req.auth!.userId, 'PICKUP_CREATED', 'Pickup', enriched.id, {}, after);
 
+  const timeWindow =
+    enriched.startTime && enriched.endTime ? `${enriched.startTime}–${enriched.endTime}` : 'the published time';
   const input: NotificationInput = {
     title: 'Pickup date scheduled',
-    message: `A pickup for ${enriched.zoneName} is scheduled on ${String(enriched.scheduledDate).slice(0, 10)} at ${enriched.collectionTime ?? 'the published time'}.`,
+    message: `A pickup for ${enriched.zoneName} is scheduled on ${String(enriched.scheduledDate).slice(0, 10)} during ${timeWindow}.`,
     category: 'COLLECTIONS',
     entityType: 'Pickup',
     entityId: enriched.id

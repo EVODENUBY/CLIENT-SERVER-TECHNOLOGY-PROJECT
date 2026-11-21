@@ -70,7 +70,7 @@ const emptyEditForm = {
   reason: ''
 };
 
-function timeToMinutes(value: string | null) {
+function timeToMinutes(value: string | null | undefined) {
   if (!value) return Number.MAX_SAFE_INTEGER;
   const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (!match) return Number.MAX_SAFE_INTEGER;
@@ -82,13 +82,19 @@ function timeToMinutes(value: string | null) {
   return hour * 60 + Number(match[2]);
 }
 
-function formatTime(value: string | null) {
+function formatTime(value: string | null | undefined) {
   if (!value) return '—';
   const match = value.match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return value;
 
   const hour = Number(match[1]);
   return `${String(hour % 12 || 12).padStart(2, '0')}:${match[2]} ${hour >= 12 ? 'PM' : 'AM'}`;
+}
+
+function formatWindow(startTime: string | null | undefined, endTime: string | null | undefined) {
+  if (!startTime && !endTime) return '—';
+  if (!startTime || !endTime) return formatTime(startTime ?? endTime);
+  return `${formatTime(startTime)}–${formatTime(endTime)}`;
 }
 
 function formatUpdate(value: string | null) {
@@ -165,11 +171,11 @@ export function CollectionMonitoringPage() {
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => {
-      if (sort === 'time-desc') return timeToMinutes(b.collectionTime) - timeToMinutes(a.collectionTime);
+      if (sort === 'time-desc') return timeToMinutes(b.startTime) - timeToMinutes(a.startTime);
       if (sort === 'zone-asc') return a.zoneName.localeCompare(b.zoneName);
       if (sort === 'status-asc') return statusRank[a.status] - statusRank[b.status];
       if (sort === 'updated-desc') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-      return timeToMinutes(a.collectionTime) - timeToMinutes(b.collectionTime);
+      return timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
     });
   }, [rows, sort]);
 
@@ -414,7 +420,7 @@ export function CollectionMonitoringPage() {
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truckCode}</span>
                           <p className="mt-0.5 text-[9px] text-ink-muted">{row.truckName ?? 'Fleet vehicle'}</p>
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-ink">{formatTime(row.collectionTime)}</td>
+                        <td className="px-3 py-2.5 font-semibold text-ink">{formatWindow(row.startTime, row.endTime)}</td>
                         <td className="px-3 py-2.5"><CollectionStatusPill status={row.status} /></td>
                         <td className="px-3 py-2.5 text-[10px] text-ink-muted">{formatUpdate(row.updatedAt)}</td>
                         <td className="px-3 py-2.5">
@@ -460,7 +466,7 @@ export function CollectionMonitoringPage() {
                         <article key={row.id} className="rounded-xl border border-line bg-surface p-3 transition hover:border-emerald-200 hover:shadow-sm">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-[10px] font-black text-ink-muted">{formatTime(row.collectionTime)}</p>
+                              <p className="text-[10px] font-black text-ink-muted">{formatWindow(row.startTime, row.endTime)}</p>
                               <h4 className="mt-0.5 truncate text-sm font-extrabold text-ink">{row.zoneName}</h4>
                             </div>
                             <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{row.truckCode}</span>
@@ -559,7 +565,7 @@ export function CollectionMonitoringPage() {
         <form id="collection-update-form" onSubmit={saveEdit} className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Truck" htmlFor="collection-truck">
-              <Input id="collection-truck" readOnly value={editTarget ? `${editTarget.truckCode}${editTarget.truckName ? ` · ${editTarget.truckName}` : ''}` : ''} />
+              <Input id="collection-truck" readOnly value={editTarget ? `${editTarget.truckCode}${editTarget.truckName ? ` · ${editTarget.truckName}` : ''}${editTarget.truckRegistrationNumber ? ` · ${editTarget.truckRegistrationNumber}` : ''}` : ''} />
             </Field>
           </div>
           <Field label="Status" htmlFor="collection-status">
