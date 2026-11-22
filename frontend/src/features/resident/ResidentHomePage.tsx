@@ -80,7 +80,7 @@ export function ResidentHomePage() {
         }
       />
 
-      <section className="grid grid-cols-[.84fr_1.5fr] gap-3">
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-[.84fr_1.5fr]">
         <Card className="min-h-[170px] min-w-0">
           <CardHeader compact title="Your residential zone" description="Coverage linked to your verified address." />
           <CardBody className="px-4 py-4">
@@ -124,7 +124,7 @@ export function ResidentHomePage() {
         </section>
       </section>
 
-      <section className="grid grid-cols-[1.12fr_1fr_.76fr] gap-3">
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-[1.12fr_1fr_.76fr]">
         <Card className="min-w-0">
           <CardHeader compact title="Your collection schedule" description="Published windows for your zone" />
           <CardBody className="px-4 py-4">

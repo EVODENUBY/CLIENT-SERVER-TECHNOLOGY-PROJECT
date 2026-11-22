@@ -345,6 +345,7 @@
 }
 .dashboard-main { background:#f3f8fb; }
 .resident-dashboard-scale { zoom:.9; }
+@media (max-width:767px){ .resident-dashboard-scale { zoom:1; } }
 .dashboard-header-transparent { background:transparent !important; border-color:transparent !important; backdrop-filter:none; }
 .dashboard-header-transparent h1 { color:#0f172a; }
 .dashboard-header-transparent .dashboard-header-kicker { color:#166534; }

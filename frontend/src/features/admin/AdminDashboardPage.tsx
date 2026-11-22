@@ -363,7 +363,7 @@ export function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="mt-auto grid grid-cols-2 gap-2.5 pt-6 lg:grid-cols-4">
+          <div className="mt-auto grid grid-cols-2 gap-2.5 pt-6 md:grid-cols-4">
             {stats.map(({ label, value, detail, icon: Icon }) => (
               <article key={label} className="dashboard-hero-stat flex items-center gap-2 rounded-xl p-2.5 sm:gap-2.5 sm:p-3">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#6CF527] text-[#063b24] shadow-[0_8px_18px_-10px_rgba(108,245,39,.9)] sm:h-9 sm:w-9">

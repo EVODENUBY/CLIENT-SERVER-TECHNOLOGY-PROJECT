@@ -179,7 +179,7 @@ export function SettingsPage() {
           </>
         }
       >
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
           {[
             { label: 'Account', value: user?.role ?? 'ADMIN', icon: UserRound, tone: 'bg-green-50 text-green-800 ring-green-200' },
             { label: 'Active alerts', value: `${activeAlerts} of ${notificationOptions.length}`, icon: Bell, tone: 'bg-blue-50 text-blue-700 ring-blue-200' },
