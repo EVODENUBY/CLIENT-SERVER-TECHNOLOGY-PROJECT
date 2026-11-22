@@ -267,7 +267,7 @@ export function CollectionMonitoringPage() {
           </>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
           <Card>
             <CardBody padded={false} className="flex items-start gap-3 p-4">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><CheckCircle2 className="h-5 w-5" /></span>

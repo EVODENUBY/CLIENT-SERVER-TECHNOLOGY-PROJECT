@@ -1751,23 +1751,23 @@ html[data-theme='dark'] .zone-result-missing {
 
   .site-search-button span,
   .site-search-trigger-kbd,
-  .site-auth-button span {
+  .site-header-actions .site-auth-button span {
     display: none;
   }
 
   .site-search-button,
-  .site-auth-button {
+  .site-header-actions .site-auth-button {
     width: 40px;
     height: 40px;
     justify-content: center;
     padding: 0;
   }
 
-  .site-auth-button {
+  .site-header-actions .site-auth-button {
     gap: 0;
   }
 
-  .site-auth-button svg:last-child {
+  .site-header-actions .site-auth-button svg:last-child {
     display: none;
   }
 
@@ -1777,6 +1777,18 @@ html[data-theme='dark'] .zone-result-missing {
     justify-content: flex-start;
     gap: 8px;
     padding: 0 15px;
+  }
+
+  .mobile-nav-actions .site-auth-button {
+    width: 100%;
+    height: 44px;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 15px;
+  }
+
+  .mobile-nav-actions .site-auth-button span {
+    display: inline;
   }
 
   .stats-grid {
@@ -1885,13 +1897,29 @@ html[data-theme='dark'] .zone-result-missing {
   }
 
   .site-footer-main {
-    grid-template-columns: 1fr;
-    gap: 30px;
-    padding-bottom: 38px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 18px;
+    padding-bottom: 34px;
+  }
+
+  .site-footer-brand,
+  .site-footer-column,
+  .site-footer-newsletter {
+    min-width: 0;
   }
 
   .site-footer-newsletter {
-    max-width: 420px;
+    max-width: none;
+  }
+
+  .site-footer-newsletter p {
+    max-width: none;
+    font-size: 10.5px;
+  }
+
+  .site-social-link {
+    width: 30px;
+    height: 30px;
   }
 
   .site-footer-credit {
@@ -1906,9 +1934,18 @@ html[data-theme='dark'] .zone-result-missing {
   }
 
   .site-footer-bottom {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
+    flex-direction: row;
     gap: 10px;
+  }
+
+  .site-footer-bottom p,
+  .site-footer-legal a {
+    font-size: 10px;
+  }
+
+  .site-footer-legal {
+    gap: 9px;
   }
 
   .site-search-overlay {

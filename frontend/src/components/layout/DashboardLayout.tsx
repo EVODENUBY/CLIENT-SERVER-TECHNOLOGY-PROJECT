@@ -10,7 +10,7 @@ import { PwcsMark } from './PwcsMark';
 
 interface NavItem { label:string; to:string; icon:ComponentType<{className?:string}>; }
 const adminNav:NavItem[]=[{label:'Dashboard',to:'/admin',icon:Home},{label:'Zone management',to:'/admin/zones',icon:MapPinned},{label:'Truck management',to:'/admin/trucks',icon:Truck},{label:'Schedule management',to:'/admin/schedules',icon:CalendarDays},{label:'Collection monitoring',to:'/admin/collections',icon:ClipboardList},{label:'Resident management',to:'/admin/residents',icon:Users},{label:'Analytics & reports',to:'/admin/analytics',icon:BarChart3},{label:'Notifications',to:'/admin/notifications',icon:Bell},{label:'Settings',to:'/admin/settings',icon:Settings}];
-const residentNav:NavItem[]=[{label:'Dashboard',to:'/resident',icon:Home},{label:'My zone',to:'/resident/zone',icon:MapPinned},{label:'Collection schedules',to:'/resident/schedules',icon:CalendarDays},{label:'Upcoming pickups',to:'/resident/pickups',icon:Truck},{label:'Collection history',to:'/resident/history',icon:ClipboardList},{label:'Notifications',to:'/resident/notifications',icon:Bell}];
+const residentNav:NavItem[]=[{label:'Dashboard',to:'/resident',icon:Home},{label:'My zone',to:'/resident/zone',icon:MapPinned},{label:'Collection schedules',to:'/resident/schedules',icon:CalendarDays},{label:'Upcoming pickups',to:'/resident/pickups',icon:Truck},{label:'Collection history',to:'/resident/history',icon:ClipboardList},{label:'Notifications',to:'/resident/notifications',icon:Bell},{label:'Settings',to:'/resident/settings',icon:Settings}];
 type Theme='light'|'dark';
 function getInitialTheme():Theme{try{const stored=localStorage.getItem('pwcs-theme');if(stored==='light'||stored==='dark')return stored;return 'light'}catch{return 'light'}}
 
@@ -51,6 +51,7 @@ function relativeTime(value:string):string{const timestamp=new Date(value).getTi
  useEffect(()=>{setMainScrolled(false)},[location.pathname]);
  useEffect(()=>{try{localStorage.setItem('pwcs.sidebar.collapsed',collapsed?'1':'0')}catch{}},[collapsed]);
  useEffect(()=>{document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;try{localStorage.setItem('pwcs-theme',theme)}catch{}},[theme]);
+ useEffect(()=>{const syncTheme=(event:Event)=>{const next=(event as CustomEvent<Theme>).detail;if(next==='light'||next==='dark')setTheme(next)};window.addEventListener('pwcs-theme-change',syncTheme);return()=>window.removeEventListener('pwcs-theme-change',syncTheme)},[]);
  useEffect(()=>{const onKeyDown=(event:KeyboardEvent)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setSearchOpen(true);setNotificationsOpen(false);setUserMenuOpen(false)}if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='b'){event.preventDefault();setCollapsed(value=>!value)}if(event.key==='Escape'){setNotificationsOpen(false);setUserMenuOpen(false)}};document.addEventListener('keydown',onKeyDown);return()=>document.removeEventListener('keydown',onKeyDown)},[]);
  useEffect(()=>{const onPointerDown=(event:PointerEvent)=>{const target=event.target as Node;if(!notificationsRef.current?.contains(target))setNotificationsOpen(false);if(!userMenuRef.current?.contains(target))setUserMenuOpen(false)};document.addEventListener('pointerdown',onPointerDown);return()=>document.removeEventListener('pointerdown',onPointerDown)},[]);
 
@@ -73,7 +74,7 @@ function relativeTime(value:string):string{const timestamp=new Date(value).getTi
    </div>
    <nav aria-label="Dashboard navigation" className="sidebar-nav">
      {items.map(({label,to,icon:Icon})=>(
-       <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
+       <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
         <Icon className="sidebar-link-icon"/>
         <span className="sidebar-link-label">{label}</span>
         {label==='Notifications'&&unreadCount>0&&<span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[9px] font-extrabold text-white">{unreadCount>99?'99+':unreadCount}</span>}
@@ -141,7 +142,7 @@ function relativeTime(value:string):string{const timestamp=new Date(value).getTi
         </div>
        </div>
        <div className="p-1.5">
-        <Link to={admin?'/admin/settings':'/resident'} onClick={()=>setUserMenuOpen(false)} className="navbar-menu-item"><Settings size={14}/>Settings</Link>
+        <Link to={admin?'/admin/settings':'/resident/settings'} onClick={()=>setUserMenuOpen(false)} className="navbar-menu-item"><Settings size={14}/>Settings</Link>
         <button type="button" onClick={()=>setTheme(value=>value==='dark'?'light':'dark')} className="navbar-menu-item">{theme==='dark'?<Sun size={14}/>:<Moon size={14}/>} {theme==='dark'?'Light mode':'Dark mode'}</button>
         <button type="button" onClick={()=>void signOut()} className="navbar-menu-item navbar-menu-item-danger"><LogOut size={14}/>Sign out</button>
        </div>

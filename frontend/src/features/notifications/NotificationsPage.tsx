@@ -470,7 +470,7 @@ export function NotificationsPage() {
                 </div>
               ))}
               <Link
-                to={admin ? '/admin/settings' : '/resident'}
+                to={admin ? '/admin/settings' : '/resident/settings'}
                 className="flex items-center justify-between rounded-xl bg-green-50 px-4 py-3 text-xs font-extrabold text-green-800 transition hover:bg-green-100"
               >
                 Manage preferences <ArrowRight size={15} />

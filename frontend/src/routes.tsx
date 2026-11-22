@@ -18,6 +18,7 @@ import { SchedulePage } from './features/public/SchedulePage';
 import { NotificationsPage } from './features/notifications/NotificationsPage';
 import { CollectionHistoryPage, CollectionSchedulesPage, ResidentZonePage, UpcomingPickupsPage } from './features/resident/ResidentPages';
 import { ResidentHomePage } from './features/resident/ResidentHomePage';
+import { ResidentSettingsPage } from './features/resident/ResidentSettingsPage';
 
 export const router = createBrowserRouter([
   {
@@ -60,7 +61,8 @@ export const router = createBrowserRouter([
            { path: 'resident/schedules', element: <CollectionSchedulesPage /> },
            { path: 'resident/pickups', element: <UpcomingPickupsPage /> },
            { path: 'resident/history', element: <CollectionHistoryPage /> },
-           { path: 'resident/notifications', element: <NotificationsPage /> }
+           { path: 'resident/notifications', element: <NotificationsPage /> },
+           { path: 'resident/settings', element: <ResidentSettingsPage /> }
          ]
       },
       { path: '*', element: <Navigate to="/" replace /> }

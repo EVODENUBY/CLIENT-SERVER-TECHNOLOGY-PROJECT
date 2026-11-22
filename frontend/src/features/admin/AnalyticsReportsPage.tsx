@@ -197,62 +197,64 @@ export function AnalyticsReportsPage() {
           </>
         }
       >
-        {isLoading ? (
-          Array.from({ length: 4 }).map((_, index) => (
-            <Card key={index}>
-              <CardBody padded={false} className="p-4"><Skeleton className="h-[52px] w-full" /></CardBody>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, index) => (
+              <Card key={index}>
+                <CardBody padded={false} className="p-4"><Skeleton className="h-[52px] w-full" /></CardBody>
+              </Card>
+            ))
+          ) : isError ? (
+            <Card className="col-span-full">
+              <ErrorState message={errorMessage(summaryQuery.error ?? missedQuery.error)} onRetry={retry} />
             </Card>
-          ))
-        ) : isError ? (
-          <Card className="sm:col-span-2 xl:col-span-4">
-            <ErrorState message={errorMessage(summaryQuery.error ?? missedQuery.error)} onRetry={retry} />
-          </Card>
-        ) : (
-          <>
-            <Card>
-              <CardBody padded={false} className="flex items-start gap-3 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><CheckCircle2 className="h-5 w-5" /></span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Completion rate</p>
-                  <p className="mt-1 text-2xl font-extrabold text-ink">{completionRate.toFixed(1)}%</p>
-                  <p className="mt-0.5 text-[10px] text-ink-muted">{completed.toLocaleString()} of {totalPickups.toLocaleString()} completed</p>
-                </div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody padded={false} className="flex items-start gap-3 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-200"><CircleAlert className="h-5 w-5" /></span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Missed pickups</p>
-                  <p className="mt-1 text-2xl font-extrabold text-ink">{missedCount}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-ink-muted">
-                    {missedRate.toFixed(1)}% of total pickups <TrendPill value={missedTrend} />
-                  </p>
-                </div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody padded={false} className="flex items-start gap-3 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-200"><Clock3 className="h-5 w-5" /></span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Pending pickups</p>
-                  <p className="mt-1 text-2xl font-extrabold text-ink">{pendingPickups}</p>
-                  <p className="mt-0.5 text-[10px] text-ink-muted">Awaiting collection</p>
-                </div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody padded={false} className="flex items-start gap-3 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200"><MapPinned className="h-5 w-5" /></span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Zones covered</p>
-                  <p className="mt-1 text-2xl font-extrabold text-ink">{zones.length}</p>
-                  <p className="mt-0.5 text-[10px] text-ink-muted">Across the service area</p>
-                </div>
-              </CardBody>
-            </Card>
-          </>
-        )}
+          ) : (
+            <>
+              <Card>
+                <CardBody padded={false} className="flex items-start gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-800 ring-1 ring-green-200"><CheckCircle2 className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Completion rate</p>
+                    <p className="mt-1 text-2xl font-extrabold text-ink">{completionRate.toFixed(1)}%</p>
+                    <p className="mt-0.5 text-[10px] text-ink-muted">{completed.toLocaleString()} of {totalPickups.toLocaleString()} completed</p>
+                  </div>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardBody padded={false} className="flex items-start gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-200"><CircleAlert className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Missed pickups</p>
+                    <p className="mt-1 text-2xl font-extrabold text-ink">{missedCount}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-ink-muted">
+                      {missedRate.toFixed(1)}% of total pickups <TrendPill value={missedTrend} />
+                    </p>
+                  </div>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardBody padded={false} className="flex items-start gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-200"><Clock3 className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Pending pickups</p>
+                    <p className="mt-1 text-2xl font-extrabold text-ink">{pendingPickups}</p>
+                    <p className="mt-0.5 text-[10px] text-ink-muted">Awaiting collection</p>
+                  </div>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardBody padded={false} className="flex items-start gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200"><MapPinned className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-ink-muted">Zones covered</p>
+                    <p className="mt-1 text-2xl font-extrabold text-ink">{zones.length}</p>
+                    <p className="mt-0.5 text-[10px] text-ink-muted">Across the service area</p>
+                  </div>
+                </CardBody>
+              </Card>
+            </>
+          )}
+        </div>
       </PageTopPanel>
 
       {isLoading ? (
