@@ -74,7 +74,7 @@ function relativeTime(value:string):string{const timestamp=new Date(value).getTi
    </div>
    <nav aria-label="Dashboard navigation" className="sidebar-nav">
      {items.map(({label,to,icon:Icon})=>(
-       <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
+        <NavLink key={label} to={to} end={to==='/admin'||to==='/resident'} title={label} onClick={()=>setMenuOpen(false)} className={({isActive})=>cn('sidebar-link',isActive?'sidebar-link-active':'sidebar-link-idle')}>
         <Icon className="sidebar-link-icon"/>
         <span className="sidebar-link-label">{label}</span>
         {label==='Notifications'&&unreadCount>0&&<span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[9px] font-extrabold text-white">{unreadCount>99?'99+':unreadCount}</span>}
