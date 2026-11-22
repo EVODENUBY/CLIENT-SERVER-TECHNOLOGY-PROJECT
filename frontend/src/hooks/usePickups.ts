@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, buildQueryParams, toListResult, type ListResult } from '../lib/api';
+import { deadlineRefetchInterval } from '../lib/deadlineRefresh';
 import { queryKeys } from '../lib/queryKeys';
 import type { Pickup, PickupStatus } from '../types/api';
 
@@ -20,7 +21,13 @@ export function usePickups(query: PickupQuery = {}) {
     queryKey: [...queryKeys.pickups, 'admin', query],
     queryFn: async (): Promise<ListResult<Pickup>> =>
       toListResult(await apiRequest<Pickup[]>(`/pickups?${buildQueryParams(query)}`)),
-    placeholderData: (previous) => previous
+    placeholderData: (previous) => previous,
+    refetchInterval: (current) =>
+      deadlineRefetchInterval(
+        (current.state.data?.items ?? [])
+          .filter((pickup) => pickup.status === 'PENDING')
+          .map((pickup) => pickup.expectedDeadline)
+      )
   });
 }
 
@@ -37,7 +44,13 @@ export function useMyPickups(query: MyPickupQuery = {}) {
     queryKey: [...queryKeys.pickups, 'me', query],
     queryFn: async (): Promise<ListResult<Pickup>> =>
       toListResult(await apiRequest<Pickup[]>(`/residents/me/pickups?${buildQueryParams(query)}`)),
-    placeholderData: (previous) => previous
+    placeholderData: (previous) => previous,
+    refetchInterval: (current) =>
+      deadlineRefetchInterval(
+        (current.state.data?.items ?? [])
+          .filter((pickup) => pickup.status === 'PENDING')
+          .map((pickup) => pickup.expectedDeadline)
+      )
   });
 }
 

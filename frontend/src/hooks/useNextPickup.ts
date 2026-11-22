@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../lib/api';
+import { deadlineRefetchInterval } from '../lib/deadlineRefresh';
 import { queryKeys } from '../lib/queryKeys';
 import type { NextPickup } from '../types/api';
 
@@ -15,6 +16,7 @@ export function useNextPickup(zoneId?: string) {
       }
     },
     enabled: Boolean(zoneId),
-    retry: false
+    retry: false,
+    refetchInterval: (query) => deadlineRefetchInterval([query.state.data?.expectedDeadline])
   });
 }
