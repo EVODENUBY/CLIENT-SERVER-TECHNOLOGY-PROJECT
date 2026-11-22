@@ -13,9 +13,9 @@ import { verifyGoogleIdToken } from '../src/modules/auth/auth.service';
 function tokenPayload(overrides: Record<string, unknown> = {}) {
   return {
     sub: 'google-user-1',
-    email: 'resident@example.com',
+    email: 'resident@gmail.com',
     email_verified: true,
-    name: 'Jane Doe',
+    name: 'evode muyisingize',
     aud: 'client-123',
     iss: 'https://accounts.google.com',
     exp: Math.floor(Date.now() / 1000) + 300,
@@ -37,8 +37,8 @@ describe('Google ID token verification', () => {
 
     await expect(verifyGoogleIdToken('credential')).resolves.toEqual({
       sub: 'google-user-1',
-      email: 'resident@example.com',
-      fullName: 'Jane Doe'
+      email: 'resident@gmail.com',
+      fullName: 'Evode muyisingize'
     });
   });
 

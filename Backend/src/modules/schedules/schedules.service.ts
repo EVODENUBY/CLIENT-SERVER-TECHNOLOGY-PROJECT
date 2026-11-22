@@ -1,16 +1,18 @@
 import { Types, type FilterQuery } from 'mongoose';
 import { ACTIVE_SCHEDULE_STATUSES, type ScheduleStatus, type Weekday } from '../../constants/enums';
-import { Schedule, Truck, Zone, type ISchedule } from '../../models';
+import { Pickup, Schedule, Truck, Zone, type ISchedule } from '../../models';
 import { serializeLean } from '../../models/toJson';
 import { ApiError } from '../../utils/ApiError';
 import { isDuplicateKeyError } from '../../utils/mongoErrors';
 import { paginationMeta, type Pagination } from '../../utils/pagination';
+import { dateFromYmd, isValidTimeWindow, todayInTimeZone } from '../../utils/scheduleDates';
+import { env } from '../../config/env';
 import { generatePickupsForSchedule } from '../pickups/pickups.service';
 
 type PopulatedSchedule = Record<string, unknown> & {
   _id: unknown;
   zoneId?: { _id?: unknown; name?: string } | string;
-  truckId?: { _id?: unknown; fleetCode?: string; displayName?: string | null } | string;
+  truckId?: { _id?: unknown; fleetCode?: string; registrationNumber?: string; displayName?: string | null } | string;
 };
 
 export interface EnrichedSchedule extends Record<string, unknown> {
@@ -21,6 +23,7 @@ export interface EnrichedSchedule extends Record<string, unknown> {
   zoneName: string;
   truckId: string;
   truckCode: string;
+  truckRegistrationNumber: string | null;
 }
 
 export interface ScheduleListOptions extends Pagination {
@@ -35,7 +38,8 @@ export interface ScheduleInput {
   zoneId: string;
   truckId: string;
   weekday: Weekday;
-  collectionTime?: string | null;
+  startTime: string;
+  endTime: string;
 }
 
 async function buildFilter(options: ScheduleListOptions): Promise<FilterQuery<ISchedule>> {
@@ -49,7 +53,7 @@ async function buildFilter(options: ScheduleListOptions): Promise<FilterQuery<IS
     const pattern = new RegExp(options.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     const [matchingZones, matchingTrucks] = await Promise.all([
       Zone.find({ name: pattern }).select('_id').lean(),
-      Truck.find({ $or: [{ fleetCode: pattern }, { displayName: pattern }] }).select('_id').lean()
+      Truck.find({ $or: [{ fleetCode: pattern }, { registrationNumber: pattern }, { displayName: pattern }] }).select('_id').lean()
     ]);
 
     filter.$and = [
@@ -85,13 +89,14 @@ function enrichSchedule(value: PopulatedSchedule): EnrichedSchedule {
     truckId: populatedId(value.truckId),
     zoneName: zone?.name ?? 'Unknown zone',
     truckCode: truck?.fleetCode ?? 'Unknown truck',
+    truckRegistrationNumber: truck?.registrationNumber ?? null,
     truckName: truck?.displayName ?? null
   };
 }
 
 const SCHEDULE_POPULATE = [
   { path: 'zoneId', select: 'name' },
-  { path: 'truckId', select: 'fleetCode displayName' }
+  { path: 'truckId', select: 'fleetCode registrationNumber displayName' }
 ];
 
 async function assertReferences(input: Partial<ScheduleInput>): Promise<void> {
@@ -139,6 +144,12 @@ async function assertNoConflict(input: Partial<ScheduleInput>, excludeId?: strin
   }
 }
 
+function assertTimeWindow(startTime: string | null | undefined, endTime: string | null | undefined): void {
+  if (!startTime || !endTime || !isValidTimeWindow(startTime, endTime)) {
+    throw ApiError.badRequest('End time must be after start time', 'INVALID_TIME_WINDOW');
+  }
+}
+
 function handleScheduleError(error: unknown): never {
   if (isDuplicateKeyError(error)) {
     throw ApiError.conflict(
@@ -175,6 +186,7 @@ export async function getSchedule(id: string) {
 }
 
 export async function createSchedule(input: ScheduleInput, actorUserId: string) {
+  assertTimeWindow(input.startTime, input.endTime);
   await assertReferences(input);
   await assertNoConflict(input);
 
@@ -183,7 +195,8 @@ export async function createSchedule(input: ScheduleInput, actorUserId: string) 
       zoneId: input.zoneId,
       truckId: input.truckId,
       weekday: input.weekday,
-      collectionTime: input.collectionTime ?? null,
+      startTime: input.startTime,
+      endTime: input.endTime,
       status: 'DRAFT',
       createdBy: new Types.ObjectId(actorUserId),
       updatedBy: null
@@ -204,14 +217,15 @@ export async function updateSchedule(id: string, input: Partial<ScheduleInput>, 
     throw ApiError.conflict('Cancelled schedules cannot be updated', 'SCHEDULE_CANCELLED');
   }
 
-  const merged: Partial<ScheduleInput> = {
+  const merged: ScheduleInput = {
     zoneId: input.zoneId ?? String(existing.zoneId),
     truckId: input.truckId ?? String(existing.truckId),
     weekday: input.weekday ?? existing.weekday,
-    collectionTime:
-      input.collectionTime !== undefined ? input.collectionTime : existing.collectionTime
+    startTime: input.startTime ?? existing.startTime ?? '',
+    endTime: input.endTime ?? existing.endTime ?? ''
   };
 
+  assertTimeWindow(merged.startTime, merged.endTime);
   await assertReferences(merged);
   await assertNoConflict(merged, id);
 
@@ -223,7 +237,8 @@ export async function updateSchedule(id: string, input: Partial<ScheduleInput>, 
           ...(input.zoneId ? { zoneId: new Types.ObjectId(input.zoneId) } : {}),
           ...(input.truckId ? { truckId: new Types.ObjectId(input.truckId) } : {}),
           ...(input.weekday ? { weekday: input.weekday } : {}),
-          ...(input.collectionTime !== undefined ? { collectionTime: input.collectionTime } : {}),
+          ...(input.startTime ? { startTime: input.startTime } : {}),
+          ...(input.endTime ? { endTime: input.endTime } : {}),
           updatedBy: new Types.ObjectId(actorUserId)
         }
       },
@@ -251,6 +266,8 @@ export async function publishSchedule(id: string, actorUserId: string) {
     throw ApiError.conflict('Cancelled schedules cannot be published', 'SCHEDULE_CANCELLED');
   }
 
+  assertTimeWindow(schedule.startTime, schedule.endTime);
+
   await assertReferences({
     zoneId: String(schedule.zoneId),
     truckId: String(schedule.truckId)
@@ -274,6 +291,21 @@ export async function cancelSchedule(id: string, actorUserId: string) {
   if (!schedule) {
     throw ApiError.notFound('Schedule not found', 'SCHEDULE_NOT_FOUND');
   }
+
+  await Pickup.updateMany(
+    {
+      scheduleId: schedule._id,
+      status: 'PENDING',
+      scheduledDate: { $gte: dateFromYmd(todayInTimeZone(env.APP_TIMEZONE)) }
+    },
+    {
+      $set: {
+        status: 'CANCELLED',
+        statusReason: 'Schedule cancelled',
+        recordedBy: new Types.ObjectId(actorUserId)
+      }
+    }
+  );
 
   return schedule;
 }

@@ -2,7 +2,6 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
   CalendarDays,
-  CheckCircle2,
   Leaf,
   MapPin,
   Recycle,
@@ -10,20 +9,6 @@ import {
   Truck,
   Users
 } from 'lucide-react';
-
-export interface HeroIndicator {
-  icon: LucideIcon;
-  label: string;
-}
-
-export interface ServiceStat {
-  id: string;
-  icon: LucideIcon;
-  value: string;
-  label: string;
-  detail: string;
-  tone: 'green' | 'teal' | 'fresh' | 'amber';
-}
 
 export interface HowItWorksStep {
   id: string;
@@ -33,17 +18,6 @@ export interface HowItWorksStep {
   description: string;
   illustration: 'zone' | 'schedule' | 'bins' | 'notify';
   tone: 'green' | 'teal';
-}
-
-export interface SampleSchedule {
-  id: string;
-  zone: string;
-  day: string;
-  time: string;
-  truck: string;
-  status: 'Scheduled' | 'Confirmed';
-  nextPickup: string;
-  areas: string;
 }
 
 export interface Benefit {
@@ -66,24 +40,6 @@ export interface FaqItem {
   question: string;
   answer: string;
 }
-
-export interface FooterLinkGroup {
-  title: string;
-  links: { label: string; to: string }[];
-}
-
-export const heroIndicators: HeroIndicator[] = [
-  { icon: CheckCircle2, label: 'Reliable collection schedules' },
-  { icon: Users, label: 'Community participation' },
-  { icon: Sprout, label: 'Cleaner neighbourhoods' }
-];
-
-export const serviceStats: ServiceStat[] = [
-  { id: 'zones', icon: MapPin, value: '24', label: 'Registered zones', detail: 'Across the service area', tone: 'green' },
-  { id: 'days', icon: CalendarDays, value: '120', label: 'Scheduled collection days', detail: 'Planned each season', tone: 'teal' },
-  { id: 'trucks', icon: Truck, value: '12', label: 'Active collection trucks', detail: 'Coordinated fleet', tone: 'fresh' },
-  { id: 'communities', icon: Users, value: '18', label: 'Communities served', detail: 'Working together', tone: 'amber' }
-];
 
 export const howItWorksSteps: HowItWorksStep[] = [
   {
@@ -121,49 +77,6 @@ export const howItWorksSteps: HowItWorksStep[] = [
     description: 'Stay updated about collection schedules and service information for your area.',
     illustration: 'notify',
     tone: 'teal'
-  }
-];
-
-export const sampleSchedules: SampleSchedule[] = [
-  {
-    id: 'central',
-    zone: 'Central Zone',
-    day: 'Monday',
-    time: '08:00 AM',
-    truck: 'PWCS-01',
-    status: 'Scheduled',
-    nextPickup: 'Mon, 24 Nov 2026',
-    areas: 'Civic Centre · Market Street · Garden Avenue'
-  },
-  {
-    id: 'northern',
-    zone: 'Northern Zone',
-    day: 'Tuesday',
-    time: '09:00 AM',
-    truck: 'PWCS-04',
-    status: 'Confirmed',
-    nextPickup: 'Tue, 25 Nov 2026',
-    areas: 'Northridge · Park View · Maple Close'
-  },
-  {
-    id: 'eastern',
-    zone: 'Eastern Zone',
-    day: 'Wednesday',
-    time: '08:30 AM',
-    truck: 'PWCS-07',
-    status: 'Scheduled',
-    nextPickup: 'Wed, 26 Nov 2026',
-    areas: 'Eastfield · Lake Road · Sunrise Estate'
-  },
-  {
-    id: 'southern',
-    zone: 'Southern Zone',
-    day: 'Thursday',
-    time: '09:00 AM',
-    truck: 'PWCS-09',
-    status: 'Confirmed',
-    nextPickup: 'Thu, 27 Nov 2026',
-    areas: 'Southbank · Willow Lane · Riverside'
   }
 ];
 
@@ -249,35 +162,5 @@ export const faqItems: FaqItem[] = [
     id: 'contact',
     question: 'How do I contact the administration?',
     answer: 'Use the support links in the FAQ section or contact your local municipal administration directly. Public schedule information is always available without signing in.'
-  }
-];
-
-export const footerLinkGroups: FooterLinkGroup[] = [
-  {
-    title: 'Quick Links',
-    links: [
-      { label: 'Home', to: '/#home' },
-      { label: 'About Us', to: '/#about' },
-      { label: 'How It Works', to: '/#how-it-works' },
-      { label: 'Collection Schedules', to: '/#schedule' }
-    ]
-  },
-  {
-    title: 'Services',
-    links: [
-      { label: 'Zone Search', to: '/#schedule' },
-      { label: 'Resident Registration', to: '/register' },
-      { label: 'Collection Information', to: '/#schedule' },
-      { label: 'Community Awareness', to: '/#community' }
-    ]
-  },
-  {
-    title: 'Support',
-    links: [
-      { label: 'FAQs', to: '/#faq' },
-      { label: 'Contact', to: '/#faq' },
-      { label: 'Help Centre', to: '/#faq' },
-      { label: 'Privacy Policy', to: '/#faq' }
-    ]
   }
 ];

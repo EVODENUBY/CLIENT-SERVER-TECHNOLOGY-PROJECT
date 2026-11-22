@@ -86,6 +86,18 @@ function formatTime(value: string | null | undefined) {
   return `${hour.padStart(2, '0')}:${minute.slice(0, 2)}`;
 }
 
+function formatWindow(startTime: string | null | undefined, endTime: string | null | undefined) {
+  if (!startTime && !endTime) return 'Time TBC';
+  if (!startTime || !endTime) return formatTime(startTime ?? endTime);
+  return `${formatTime(startTime)}–${formatTime(endTime)}`;
+}
+
+function isEndedPickup(pickup: Pickup) {
+  if (pickup.status !== 'PENDING') return true;
+  if (!pickup.expectedDeadline) return false;
+  return new Date(pickup.expectedDeadline).getTime() <= Date.now();
+}
+
 function pickupStatusLabel(status: Pickup['status']) {
   if (status === 'PENDING') return 'Scheduled';
   return status.charAt(0) + status.slice(1).toLowerCase();
@@ -249,7 +261,7 @@ export function ResidentZonePage() {
                   <InfoRow
                     key={schedule.id}
                     label={weekdayLabel(schedule.weekday)}
-                    value={`${formatTime(schedule.collectionTime)} · ${schedule.truckCode}`}
+                    value={`${formatWindow(schedule.startTime, schedule.endTime)} · ${schedule.truckName ?? schedule.truckCode}`}
                   />
                 )) : (
                   <p className="rounded-lg bg-canvas px-3 py-2 text-[11px] text-ink-muted">No published schedule for this zone yet.</p>
@@ -280,7 +292,7 @@ export function ResidentZonePage() {
 }
 
 function scheduleTimeLabel(schedule: Schedule) {
-  return `${formatTime(schedule.collectionTime)} · ${schedule.truckCode}`;
+  return `${formatWindow(schedule.startTime, schedule.endTime)} · ${schedule.truckName ?? schedule.truckCode}`;
 }
 
 export function CollectionSchedulesPage() {
@@ -300,7 +312,7 @@ export function CollectionSchedulesPage() {
     const needle = query.trim().toLowerCase();
     return allSchedules.filter((schedule) => {
       if (weekday !== 'all' && schedule.weekday !== weekday) return false;
-      return !needle || `${weekdayLabel(schedule.weekday)} ${schedule.zoneName} ${schedule.truckCode}`.toLowerCase().includes(needle);
+      return !needle || `${weekdayLabel(schedule.weekday)} ${schedule.zoneName} ${schedule.truckCode} ${schedule.truckName ?? ''} ${schedule.truckRegistrationNumber ?? ''} ${schedule.startTime ?? ''} ${schedule.endTime ?? ''}`.toLowerCase().includes(needle);
     });
   }, [allSchedules, query, weekday]);
 
@@ -315,11 +327,12 @@ export function CollectionSchedulesPage() {
       showToast('No schedules to export.', 'danger');
       return;
     }
-    const rows = [['Weekday', 'Collection time', 'Zone', 'Truck', 'Status'], ...visible.map((schedule) => [
+    const rows = [['Weekday', 'Collection window', 'Zone', 'Truck', 'Truck registration', 'Status'], ...visible.map((schedule) => [
       weekdayLabel(schedule.weekday),
-      formatTime(schedule.collectionTime),
+      formatWindow(schedule.startTime, schedule.endTime),
       schedule.zoneName,
-      schedule.truckCode,
+      schedule.truckName ?? schedule.truckCode,
+      schedule.truckRegistrationNumber ?? '',
       schedule.status
     ])];
     downloadCsv('pwcs-schedules.csv', rows);
@@ -388,10 +401,10 @@ export function CollectionSchedulesPage() {
       >
         {selected && (
           <div className="space-y-2">
-            <InfoRow label="Collection time" value={formatTime(selected.collectionTime)} />
+            <InfoRow label="Collection window" value={formatWindow(selected.startTime, selected.endTime)} />
             <InfoRow label="Zone" value={selected.zoneName} />
-            <InfoRow label="Truck code" value={selected.truckCode} />
             <InfoRow label="Truck" value={selected.truckName ?? 'Not assigned'} />
+            <InfoRow label="Registration number" value={selected.truckRegistrationNumber ?? 'Not assigned'} />
             <InfoRow label="Status" value={selected.status} />
           </div>
         )}
@@ -414,14 +427,12 @@ export function UpcomingPickupsPage() {
   const allPickups = useMemo(() => pickupsQuery.data?.items ?? [], [pickupsQuery.data?.items]);
 
   const visible = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
     const needle = query.trim().toLowerCase();
 
     return allPickups.filter((pickup) => {
-      if (new Date(pickup.scheduledDate) < startOfToday) return false;
+      if (isEndedPickup(pickup)) return false;
       if (status !== 'all' && pickup.status !== status) return false;
-      return !needle || `${pickup.zoneName} ${pickup.truckCode} ${pickup.collectionTime ?? ''}`.toLowerCase().includes(needle);
+      return !needle || `${pickup.zoneName} ${pickup.truckCode} ${pickup.truckName ?? ''} ${pickup.truckRegistrationNumber ?? ''} ${pickup.startTime ?? ''} ${pickup.endTime ?? ''}`.toLowerCase().includes(needle);
     });
   }, [allPickups, query, status]);
 
@@ -436,11 +447,12 @@ export function UpcomingPickupsPage() {
       showToast('No pickups to export.', 'danger');
       return;
     }
-    const rows = [['Date', 'Time', 'Status', 'Truck', 'Zone', 'Reason'], ...visible.map((pickup) => [
+    const rows = [['Date', 'Collection window', 'Status', 'Truck', 'Registration number', 'Zone', 'Reason'], ...visible.map((pickup) => [
       formatDate(pickup.scheduledDate),
-      formatTime(pickup.collectionTime),
+      formatWindow(pickup.startTime, pickup.endTime),
       pickupStatusLabel(pickup.status),
-      pickup.truckCode,
+      pickup.truckName ?? pickup.truckCode,
+      pickup.truckRegistrationNumber ?? '',
       pickup.zoneName,
       pickup.statusReason ?? ''
     ])];
@@ -491,7 +503,7 @@ export function UpcomingPickupsPage() {
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><CalendarDays size={18} /></div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold text-ink">{formatDate(pickup.scheduledDate)}</p>
-                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{formatTime(pickup.collectionTime)} · {pickup.truckCode} · {pickup.zoneName}</p>
+                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{formatWindow(pickup.startTime, pickup.endTime)} · {pickup.truckName ?? pickup.truckCode} · {pickup.zoneName}</p>
               </div>
               <Badge tone={pickupStatusTone(pickup.status)}>{pickupStatusLabel(pickup.status)}</Badge>
               <Button variant="secondary" size="sm" className="px-2 py-1" onClick={() => setSelected(pickup)}>Details</Button>
@@ -511,9 +523,9 @@ export function UpcomingPickupsPage() {
       >
         {selected && (
           <div className="space-y-2">
-            <InfoRow label="Collection time" value={formatTime(selected.collectionTime)} />
-            <InfoRow label="Truck code" value={selected.truckCode} />
+            <InfoRow label="Collection window" value={formatWindow(selected.startTime, selected.endTime)} />
             <InfoRow label="Truck" value={selected.truckName ?? 'Not assigned'} />
+            <InfoRow label="Registration number" value={selected.truckRegistrationNumber ?? 'Not assigned'} />
             <InfoRow label="Zone" value={selected.zoneName} />
             <InfoRow label="Status" value={pickupStatusLabel(selected.status)} />
             {selected.statusReason && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">{selected.statusReason}</p>}
@@ -533,17 +545,13 @@ export function CollectionHistoryPage() {
   const [selected, setSelected] = useState<Pickup | null>(null);
 
   const allPickups = useMemo(() => pickupsQuery.data?.items ?? [], [pickupsQuery.data?.items]);
-  const history = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    return allPickups.filter((pickup) => new Date(pickup.scheduledDate) < startOfToday);
-  }, [allPickups]);
+  const history = useMemo(() => allPickups.filter(isEndedPickup), [allPickups]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const filtered = history.filter((pickup) => {
       if (status !== 'all' && pickup.status !== status) return false;
-      return !needle || `${formatDate(pickup.scheduledDate)} ${pickup.zoneName} ${pickup.truckCode} ${pickup.statusReason ?? ''}`.toLowerCase().includes(needle);
+      return !needle || `${formatDate(pickup.scheduledDate)} ${pickup.zoneName} ${pickup.truckCode} ${pickup.truckName ?? ''} ${pickup.truckRegistrationNumber ?? ''} ${pickup.statusReason ?? ''}`.toLowerCase().includes(needle);
     });
     return limit === 'all' ? filtered : filtered.slice(0, Number(limit));
   }, [history, limit, query, status]);
@@ -564,11 +572,12 @@ export function CollectionHistoryPage() {
       showToast('No history records to export.', 'danger');
       return;
     }
-    const rows = [['Date', 'Time', 'Zone', 'Truck', 'Status', 'Reason'], ...visible.map((pickup) => [
+    const rows = [['Date', 'Collection window', 'Zone', 'Truck', 'Registration number', 'Status', 'Reason'], ...visible.map((pickup) => [
       formatDate(pickup.scheduledDate),
-      formatTime(pickup.collectionTime),
+      formatWindow(pickup.startTime, pickup.endTime),
       pickup.zoneName,
-      pickup.truckCode,
+      pickup.truckName ?? pickup.truckCode,
+      pickup.truckRegistrationNumber ?? '',
       pickupStatusLabel(pickup.status),
       pickup.statusReason ?? ''
     ])];
@@ -623,7 +632,7 @@ export function CollectionHistoryPage() {
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><History size={16} /></div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold text-ink">{formatDate(pickup.scheduledDate)}</p>
-                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{pickup.zoneName} · {pickup.truckCode} · {formatTime(pickup.collectionTime)}</p>
+                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{pickup.zoneName} · {pickup.truckName ?? pickup.truckCode} · {formatWindow(pickup.startTime, pickup.endTime)}</p>
               </div>
               <Badge tone={pickupStatusTone(pickup.status)}>{pickupStatusLabel(pickup.status)}</Badge>
               <Button variant="secondary" size="sm" className="px-2 py-1" onClick={() => setSelected(pickup)}>Details</Button>
@@ -643,9 +652,9 @@ export function CollectionHistoryPage() {
       >
         {selected && (
           <div className="space-y-2">
-            <InfoRow label="Collection time" value={formatTime(selected.collectionTime)} />
-            <InfoRow label="Truck code" value={selected.truckCode} />
+            <InfoRow label="Collection window" value={formatWindow(selected.startTime, selected.endTime)} />
             <InfoRow label="Truck" value={selected.truckName ?? 'Not assigned'} />
+            <InfoRow label="Registration number" value={selected.truckRegistrationNumber ?? 'Not assigned'} />
             <InfoRow label="Zone" value={selected.zoneName} />
             <InfoRow label="Status" value={pickupStatusLabel(selected.status)} />
             <InfoRow label="Completed at" value={formatDate(selected.completedAt)} />

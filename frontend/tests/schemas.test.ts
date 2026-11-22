@@ -8,14 +8,14 @@ describe('form schemas', () => {
   });
 
   it('accepts valid login credentials', () => {
-    const result = loginSchema.safeParse({ email: 'resident@example.com', password: 'secret123' });
+    const result = loginSchema.safeParse({ email: 'resident@gmail.com', password: 'secret123' });
     expect(result.success).toBe(true);
   });
 
   it('rejects mismatched registration passwords', () => {
     const result = registerSchema.safeParse({
-      fullName: 'Ada Lovelace',
-      email: 'ada@example.com',
+      fullName: 'evode muyisingizemwese',
+      email: 'evode.m@gmail.com',
       password: 'secret123',
       confirmPassword: 'different123'
     });

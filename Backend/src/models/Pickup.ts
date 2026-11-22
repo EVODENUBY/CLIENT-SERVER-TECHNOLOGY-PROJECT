@@ -7,6 +7,8 @@ export interface IPickup {
   zoneId: Types.ObjectId;
   truckId: Types.ObjectId;
   scheduledDate: Date;
+  startTime: string | null;
+  endTime: string | null;
   expectedDeadline: Date | null;
   status: PickupStatus;
   completedAt: Date | null;
@@ -22,6 +24,8 @@ const pickupSchema = new Schema<IPickup>(
     zoneId: { type: Schema.Types.ObjectId, ref: 'Zone', required: true },
     truckId: { type: Schema.Types.ObjectId, ref: 'Truck', required: true },
     scheduledDate: { type: Date, required: true },
+    startTime: { type: String, default: null },
+    endTime: { type: String, default: null },
     expectedDeadline: { type: Date, default: null },
     status: { type: String, enum: PICKUP_STATUSES, required: true, default: 'PENDING' },
     completedAt: { type: Date, default: null },

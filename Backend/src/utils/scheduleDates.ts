@@ -48,3 +48,22 @@ export function deadlineForDate(date: Date, hour: number, minute: number): Date 
   const minutes = String(minute).padStart(2, '0');
   return new Date(`${ymd}T${hours}:${minutes}:00.000Z`);
 }
+
+export function timeToMinutes(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const match = value.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function isValidTimeWindow(startTime: string | null | undefined, endTime: string | null | undefined): boolean {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  return start !== null && end !== null && end > start;
+}
+
+export function deadlineForEndTime(date: Date, endTime: string | null | undefined): Date | null {
+  const minutes = timeToMinutes(endTime);
+  if (minutes === null) return null;
+  return deadlineForDate(date, Math.floor(minutes / 60), minutes % 60);
+}

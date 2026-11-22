@@ -99,7 +99,8 @@ export async function verifyGoogleIdToken(credential: string): Promise<GooglePro
     throw ApiError.unauthorized('Google credential is invalid or expired', 'INVALID_GOOGLE_CREDENTIAL');
   }
 
-  const fullName = String(payload.name ?? email.split('@')[0]).trim().slice(0, 100) || 'PWCS Resident';
+  const rawName = String(payload.name ?? email.split('@')[0]).trim().slice(0, 100) || 'PWCS Resident';
+  const fullName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
 
   return { sub, email, fullName };
 }

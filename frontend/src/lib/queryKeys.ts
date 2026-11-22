@@ -1,5 +1,6 @@
 export const queryKeys = {
   auth: ['auth'] as const,
+  public: ['public'] as const,
   zones: ['zones'] as const,
   trucks: ['trucks'] as const,
   schedules: ['schedules'] as const,

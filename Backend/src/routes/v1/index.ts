@@ -6,6 +6,7 @@ import adminResidentRoutes from '../../modules/residents/admin-residents.routes'
 import adminNotificationRoutes from '../../modules/notifications/admin-notifications.routes';
 import notificationRoutes from '../../modules/notifications/notifications.routes';
 import pickupRoutes from '../../modules/pickups/pickups.routes';
+import publicRoutes from '../../modules/public/public.routes';
 import residentRoutes from '../../modules/residents/residents.routes';
 import scheduleRoutes from '../../modules/schedules/schedules.routes';
 import truckRoutes from '../../modules/trucks/trucks.routes';
@@ -19,6 +20,7 @@ router.get('/', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/public', publicRoutes);
 router.use('/zones', zoneRoutes);
 router.use('/trucks', truckRoutes);
 router.use('/schedules', scheduleRoutes);

@@ -12,7 +12,8 @@ export interface ISchedule {
   zoneId: Types.ObjectId;
   truckId: Types.ObjectId;
   weekday: Weekday;
-  collectionTime: string | null;
+  startTime: string | null;
+  endTime: string | null;
   status: ScheduleStatus;
   createdBy: Types.ObjectId;
   updatedBy: Types.ObjectId | null;
@@ -25,7 +26,8 @@ const scheduleSchema = new Schema<ISchedule>(
     zoneId: { type: Schema.Types.ObjectId, ref: 'Zone', required: true },
     truckId: { type: Schema.Types.ObjectId, ref: 'Truck', required: true },
     weekday: { type: String, enum: WEEKDAYS, required: true },
-    collectionTime: { type: String, default: null },
+    startTime: { type: String, default: null },
+    endTime: { type: String, default: null },
     status: { type: String, enum: SCHEDULE_STATUSES, required: true, default: 'DRAFT' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null }

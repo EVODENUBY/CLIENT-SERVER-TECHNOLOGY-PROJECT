@@ -13,18 +13,29 @@ import {
   Search,
   Truck
 } from 'lucide-react';
-import { sampleSchedules } from '../../data/landingPageData';
-import type { SampleSchedule } from '../../data/landingPageData';
+import { usePublicOverview } from '../../hooks/usePublicOverview';
+import { errorMessage } from '../../lib/api';
+import { formatDate, formatTimeWindow, formatTruckIdentity } from '../../lib/format';
+import type { PublicZoneSummary } from '../../types/api';
 import { Reveal } from './Reveal';
 
 type ZoneResult =
   | { status: 'idle' }
-  | { status: 'found'; schedule: SampleSchedule }
+  | { status: 'found'; zone: PublicZoneSummary }
   | { status: 'missing' };
+
+function pickupLabel(zone: PublicZoneSummary) {
+  const pickup = zone.nextPickup;
+  if (!pickup) return zone.addressLabel ?? 'No published pickup yet';
+  const truck = formatTruckIdentity(pickup.truckName, pickup.truckRegistrationNumber);
+  return `${formatDate(pickup.nextPickupDate)} · ${formatTimeWindow(pickup.startTime, pickup.endTime)} · ${truck}`;
+}
 
 export function AboutPwcsSection() {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<ZoneResult>({ status: 'idle' });
+  const overview = usePublicOverview();
+  const zones = overview.data?.zones ?? [];
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -35,12 +46,30 @@ export function AboutPwcsSection() {
       return;
     }
 
-    const match = sampleSchedules.find((schedule) =>
-      `${schedule.zone} ${schedule.areas}`.toLowerCase().includes(needle)
-    );
+    const match = zones.find((zone) => {
+      const pickup = zone.nextPickup;
+      const haystack = [
+        zone.name,
+        zone.addressLabel ?? '',
+        zone.description ?? '',
+        pickup?.zoneName ?? '',
+        pickup?.truckName ?? '',
+        pickup?.truckRegistrationNumber ?? '',
+        pickup?.weekday ?? ''
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
 
-    setResult(match ? { status: 'found', schedule: match } : { status: 'missing' });
+    setResult(match ? { status: 'found', zone: match } : { status: 'missing' });
   };
+
+  const hint = overview.isError
+    ? `Zone lookup is unavailable: ${errorMessage(overview.error)}`
+    : zones.length
+      ? `Try ${zones.slice(0, 3).map((zone) => zone.name).join(', ')}.`
+      : 'Published zones will appear here once an administrator adds them.';
 
   return (
     <section id="about" className="about-pwcs scroll-target" aria-labelledby="about-pwcs-title">
@@ -93,7 +122,7 @@ export function AboutPwcsSection() {
               {result.status === 'idle' ? (
                 <p className="zone-checker-hint">
                   <MapPin size={15} strokeWidth={2.2} />
-                  Try Central, Northern, Eastern or Southern Zone.
+                  {hint}
                 </p>
               ) : null}
 
@@ -101,8 +130,8 @@ export function AboutPwcsSection() {
                 <div className="zone-result zone-result-found">
                   <CheckCircle2 size={18} strokeWidth={2.3} />
                   <div>
-                    <strong>{result.schedule.zone}</strong>
-                    <span>{result.schedule.nextPickup} · {result.schedule.truck}</span>
+                    <strong>{result.zone.name}</strong>
+                    <span>{pickupLabel(result.zone)}</span>
                   </div>
                 </div>
               ) : null}
@@ -148,12 +177,14 @@ export function AboutPwcsSection() {
           <Reveal className="about-card" delay={0.16}>
             <span className="about-card-icon"><Building2 size={22} strokeWidth={2.3} /></span>
             <h3>Service areas</h3>
-            <p>PWCS supports households across Kigali and surrounding communities.</p>
+            <p>PWCS supports households across all active service zones.</p>
 
             <ul className="about-zone-list">
-              {sampleSchedules.map((schedule) => (
-                <li key={schedule.id}>{schedule.zone}</li>
-              ))}
+              {zones.length ? (
+                zones.map((zone) => <li key={zone.id}>{zone.name}</li>)
+              ) : (
+                <li>No active zones published yet</li>
+              )}
             </ul>
 
             <Link to="/schedule" className="about-card-link">

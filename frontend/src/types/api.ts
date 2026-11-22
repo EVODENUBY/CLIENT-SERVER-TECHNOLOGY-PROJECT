@@ -74,9 +74,11 @@ export interface Schedule {
   zoneName: string;
   truckId: string;
   truckCode: string;
+  truckRegistrationNumber: string | null;
   truckName: string | null;
   weekday: Weekday;
-  collectionTime: string | null;
+  startTime: string | null;
+  endTime: string | null;
   status: ScheduleStatus;
   createdBy: string;
   updatedBy: string | null;
@@ -88,7 +90,8 @@ export interface ScheduleInput {
   zoneId: string;
   truckId: string;
   weekday: Weekday;
-  collectionTime?: string | null;
+  startTime: string;
+  endTime: string;
 }
 
 export interface Resident {
@@ -123,10 +126,12 @@ export interface Pickup {
   zoneName: string;
   truckId: string;
   truckCode: string;
+  truckRegistrationNumber: string | null;
   truckName: string | null;
   scheduledDate: string;
+  startTime: string | null;
+  endTime: string | null;
   expectedDeadline: string | null;
-  collectionTime: string | null;
   weekday: Weekday | null;
   status: PickupStatus;
   completedAt: string | null;
@@ -161,11 +166,30 @@ export interface NextPickup {
   zoneName: string;
   nextPickupDate: string;
   weekday: Weekday;
-  collectionTime: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  expectedDeadline: string | null;
   truckCode: string | null;
+  truckRegistrationNumber: string | null;
   truckName: string;
   scheduleId: string | null;
-  status: 'scheduled' | 'today' | 'completed' | 'missed';
+  status: 'scheduled' | 'today' | 'ended' | 'completed' | 'missed' | 'cancelled';
+}
+
+export interface PublicZoneSummary extends Zone {
+  nextPickup: NextPickup | null;
+}
+
+export interface PublicOverviewData {
+  stats: {
+    activeZones: number;
+    publishedSchedules: number;
+    activeTrucks: number;
+    scheduledPickups: number;
+    registeredResidents: number;
+  };
+  zones: PublicZoneSummary[];
+  nextPickup: NextPickup | null;
 }
 
 export interface AnalyticsSummaryData {

@@ -35,6 +35,7 @@ const protectedErrors = {
 };
 
 export const extendedTags = [
+  { name: 'Public', description: 'Unauthenticated public website data' },
   { name: 'Schedules', description: 'Weekly collection allocation and publication' },
   { name: 'Residents', description: 'Resident profiles and zone verification' },
   { name: 'Pickups', description: 'Pickup occurrences and manual outcomes' },
@@ -133,7 +134,75 @@ export const extendedParameters = {
   }
 };
 
+const timeWindowProperties = {
+  startTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '08:00', nullable: true },
+  endTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '10:00', nullable: true }
+};
+
+const timeWindowInputProperties = {
+  startTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '08:00' },
+  endTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '10:00' }
+};
+
+const truckIdentityProperties = {
+  truckCode: { type: 'string', nullable: true },
+  truckRegistrationNumber: { type: 'string', nullable: true },
+  truckName: { type: 'string' }
+};
+
 export const extendedSchemas = {
+  PublicNextPickup: {
+    type: 'object',
+    properties: {
+      zoneId: { type: 'string' },
+      zoneName: { type: 'string' },
+      nextPickupDate: { type: 'string', format: 'date-time' },
+      weekday: { type: 'string' },
+      ...timeWindowProperties,
+      expectedDeadline: { type: 'string', format: 'date-time', nullable: true },
+      ...truckIdentityProperties,
+      scheduleId: { type: 'string', nullable: true },
+      status: { type: 'string', enum: ['scheduled', 'today', 'ended', 'completed', 'missed', 'cancelled'] }
+    }
+  },
+  PublicOverview: envelope({
+    type: 'object',
+    properties: {
+      stats: {
+        type: 'object',
+        properties: {
+          activeZones: { type: 'integer' },
+          publishedSchedules: { type: 'integer' },
+          activeTrucks: { type: 'integer' },
+          scheduledPickups: { type: 'integer' },
+          registeredResidents: { type: 'integer' }
+        }
+      },
+      zones: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            description: { type: 'string', nullable: true },
+            addressLabel: { type: 'string', nullable: true },
+            isActive: { type: 'boolean' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+            nextPickup: {
+              allOf: [{ $ref: '#/components/schemas/PublicNextPickup' }],
+              nullable: true
+            }
+          }
+        }
+      },
+      nextPickup: {
+        allOf: [{ $ref: '#/components/schemas/PublicNextPickup' }],
+        nullable: true
+      }
+    }
+  }),
   Schedule: {
     type: 'object',
     properties: {
@@ -141,13 +210,12 @@ export const extendedSchemas = {
       zoneId: { type: 'string' },
       zoneName: { type: 'string' },
       truckId: { type: 'string' },
-      truckCode: { type: 'string' },
-      truckName: { type: 'string', nullable: true },
+      ...truckIdentityProperties,
       weekday: {
         type: 'string',
         enum: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
       },
-      collectionTime: { type: 'string', nullable: true, example: '08:00' },
+      ...timeWindowProperties,
       status: { type: 'string', enum: ['DRAFT', 'PUBLISHED', 'CANCELLED'] },
       createdBy: { type: 'string' },
       updatedBy: { type: 'string', nullable: true },
@@ -157,7 +225,7 @@ export const extendedSchemas = {
   },
   ScheduleInput: {
     type: 'object',
-    required: ['zoneId', 'truckId', 'weekday'],
+    required: ['zoneId', 'truckId', 'weekday', 'startTime', 'endTime'],
     properties: {
       zoneId: { type: 'string', pattern: '^[0-9a-fA-F]{24}$' },
       truckId: { type: 'string', pattern: '^[0-9a-fA-F]{24}$' },
@@ -165,7 +233,7 @@ export const extendedSchemas = {
         type: 'string',
         enum: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
       },
-      collectionTime: { type: 'string', nullable: true, pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }
+      ...timeWindowInputProperties
     }
   },
   SchedulePatchInput: {
@@ -178,7 +246,7 @@ export const extendedSchemas = {
         type: 'string',
         enum: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
       },
-      collectionTime: { type: 'string', nullable: true, pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }
+      ...timeWindowInputProperties
     }
   },
   ScheduleEnvelope: envelope({ $ref: '#/components/schemas/Schedule' }),
@@ -250,11 +318,10 @@ export const extendedSchemas = {
       zoneId: { type: 'string' },
       zoneName: { type: 'string' },
       truckId: { type: 'string' },
-      truckCode: { type: 'string' },
-      truckName: { type: 'string', nullable: true },
+      ...truckIdentityProperties,
       scheduledDate: { type: 'string', format: 'date-time' },
+      ...timeWindowProperties,
       expectedDeadline: { type: 'string', format: 'date-time', nullable: true },
-      collectionTime: { type: 'string', nullable: true },
       weekday: { type: 'string', nullable: true },
       status: { type: 'string', enum: ['PENDING', 'COMPLETED', 'MISSED', 'CANCELLED'] },
       completedAt: { type: 'string', format: 'date-time', nullable: true },
@@ -353,11 +420,11 @@ export const extendedSchemas = {
       zoneName: { type: 'string' },
       nextPickupDate: { type: 'string', format: 'date-time' },
       weekday: { type: 'string' },
-      collectionTime: { type: 'string', nullable: true },
-      truckCode: { type: 'string', nullable: true },
-      truckName: { type: 'string' },
+      ...timeWindowProperties,
+      expectedDeadline: { type: 'string', format: 'date-time', nullable: true },
+      ...truckIdentityProperties,
       scheduleId: { type: 'string', nullable: true },
-      status: { type: 'string', enum: ['scheduled', 'today', 'completed', 'missed'] }
+      status: { type: 'string', enum: ['scheduled', 'today', 'ended', 'completed', 'missed', 'cancelled'] }
     }
   }),
   Notification: {
@@ -458,6 +525,16 @@ function listParameters(refs: unknown[]) {
 }
 
 export const extendedPaths = {
+  '/api/v1/public/overview': {
+    get: {
+      tags: ['Public'],
+      summary: 'Get live public website overview',
+      description: 'Returns live service counts, active zones, and the next published pickup for use by the public landing pages.',
+      responses: {
+        200: { description: 'Public overview', content: jsonContent({ $ref: '#/components/schemas/PublicOverview' }) }
+      }
+    }
+  },
   '/api/v1/zones/{id}/next-pickup': {
     get: {
       tags: ['Zones'],

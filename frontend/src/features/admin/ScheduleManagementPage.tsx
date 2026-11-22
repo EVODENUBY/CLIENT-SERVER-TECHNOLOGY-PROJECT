@@ -82,7 +82,8 @@ const emptyForm = {
   zoneId: '',
   truckId: '',
   weekday: 'MONDAY' as Weekday,
-  collectionTime: ''
+  startTime: '',
+  endTime: ''
 };
 
 function getStoredView(): ScheduleView {
@@ -100,13 +101,19 @@ function timeToMinutes(value: string | null) {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-function formatCollectionTime(value: string | null) {
+function formatTime12(value: string | null | undefined) {
   if (!value) return '—';
   const minutes = timeToMinutes(value);
   const hour24 = Math.floor(minutes / 60);
   const minute = String(minutes % 60).padStart(2, '0');
   const hour12 = hour24 % 12 || 12;
   return `${String(hour12).padStart(2, '0')}:${minute} ${hour24 >= 12 ? 'PM' : 'AM'}`;
+}
+
+function formatCollectionWindow(startTime: string | null | undefined, endTime: string | null | undefined) {
+  if (!startTime && !endTime) return '—';
+  if (!startTime || !endTime) return formatTime12(startTime ?? endTime);
+  return `${formatTime12(startTime)}–${formatTime12(endTime)}`;
 }
 
 function dateInputValue(date: Date) {
@@ -192,9 +199,9 @@ export function ScheduleManagementPage() {
     return [...(items ?? [])].sort((a, b) => {
       if (sort === 'newest') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
       if (sort === 'zone-asc') return a.zoneName.localeCompare(b.zoneName);
-      if (sort === 'time-asc') return timeToMinutes(a.collectionTime) - timeToMinutes(b.collectionTime);
+      if (sort === 'time-asc') return timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
       if (sort === 'status-asc') return statusRank[a.status] - statusRank[b.status];
-      return weekdays.indexOf(a.weekday) - weekdays.indexOf(b.weekday) || timeToMinutes(a.collectionTime) - timeToMinutes(b.collectionTime);
+      return weekdays.indexOf(a.weekday) - weekdays.indexOf(b.weekday) || timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
     });
   }, [items, sort]);
 
@@ -271,7 +278,8 @@ export function ScheduleManagementPage() {
       zoneId: row.zoneId,
       truckId: row.truckId,
       weekday: row.weekday,
-      collectionTime: row.collectionTime ?? ''
+      startTime: row.startTime ?? '',
+      endTime: row.endTime ?? ''
     });
     setFormOpen(true);
   };
@@ -288,12 +296,17 @@ export function ScheduleManagementPage() {
       showToast('Zone and truck are required.', 'danger');
       return;
     }
+    if (!form.startTime || !form.endTime || timeToMinutes(form.endTime) <= timeToMinutes(form.startTime)) {
+      showToast('End time must be after start time.', 'danger');
+      return;
+    }
 
     const input = {
       zoneId: form.zoneId,
       truckId: form.truckId,
       weekday: form.weekday,
-      collectionTime: form.collectionTime.trim() || null
+      startTime: form.startTime,
+      endTime: form.endTime
     };
 
     if (editingId) {
@@ -623,7 +636,7 @@ export function ScheduleManagementPage() {
                     <td className="px-3 py-2.5">
                       <p className="font-bold text-ink">{weekdayLabels[row.weekday]}</p>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-ink-muted">
-                        <span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />{formatCollectionTime(row.collectionTime)}</span>
+                        <span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />{formatCollectionWindow(row.startTime, row.endTime)}</span>
                       </p>
                     </td>
                     <td className="px-3 py-2.5">
@@ -688,7 +701,7 @@ export function ScheduleManagementPage() {
                     <article key={row.id} className="rounded-xl border border-line bg-surface p-3 transition hover:border-emerald-200 hover:shadow-sm">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[10px] font-black text-ink-muted">{formatCollectionTime(row.collectionTime)}</p>
+                          <p className="text-[10px] font-black text-ink-muted">{formatCollectionWindow(row.startTime, row.endTime)}</p>
                           <p className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-semibold text-ink-muted"><CalendarDays className="h-3 w-3" />{weekdayLabels[row.weekday]}</p>
                           <h4 className="mt-0.5 truncate text-sm font-extrabold text-ink">{row.zoneName}</h4>
                         </div>
@@ -795,8 +808,11 @@ export function ScheduleManagementPage() {
               {weekdays.map((item) => <option key={item} value={item}>{weekdayLabels[item]}</option>)}
             </Select>
           </Field>
-          <Field label="Collection time" htmlFor="slot-time" hint="Optional, HH:mm">
-            <Input id="slot-time" type="time" value={form.collectionTime} onChange={(event) => setForm((previous) => ({ ...previous, collectionTime: event.target.value }))} />
+          <Field label="Start time" htmlFor="slot-start-time" hint="HH:mm">
+            <Input id="slot-start-time" type="time" required value={form.startTime} onChange={(event) => setForm((previous) => ({ ...previous, startTime: event.target.value }))} />
+          </Field>
+          <Field label="End time" htmlFor="slot-end-time" hint="Must be after start time">
+            <Input id="slot-end-time" type="time" required value={form.endTime} onChange={(event) => setForm((previous) => ({ ...previous, endTime: event.target.value }))} />
           </Field>
           <Field label="Truck" htmlFor="slot-truck" hint={trucks.isError ? 'Unable to load trucks.' : undefined}>
             <Select id="slot-truck" required value={form.truckId} onChange={(event) => setForm((previous) => ({ ...previous, truckId: event.target.value }))}>
@@ -830,7 +846,7 @@ export function ScheduleManagementPage() {
                 <option value="" disabled>Select a published slot</option>
                 {pickupSlotOptions.map((row) => (
                   <option key={row.id} value={row.id}>
-                    {row.zoneName} · {weekdayLabels[row.weekday]} · {formatCollectionTime(row.collectionTime)} · {row.truckCode}
+                    {row.zoneName} · {weekdayLabels[row.weekday]} · {formatCollectionWindow(row.startTime, row.endTime)} · {row.truckCode}
                   </option>
                 ))}
               </Select>
@@ -843,7 +859,10 @@ export function ScheduleManagementPage() {
                 <p className="font-bold text-ink">Residents will see this exact date and time.</p>
                 <p className="mt-1">
                   {pickupSlotOptions.find((row) => row.id === pickupDateForm.scheduleId)?.zoneName} ·{' '}
-                  {formatCollectionTime(pickupSlotOptions.find((row) => row.id === pickupDateForm.scheduleId)?.collectionTime ?? null)}
+                  {formatCollectionWindow(
+                    pickupSlotOptions.find((row) => row.id === pickupDateForm.scheduleId)?.startTime,
+                    pickupSlotOptions.find((row) => row.id === pickupDateForm.scheduleId)?.endTime
+                  )}
                 </p>
               </div>
             )}

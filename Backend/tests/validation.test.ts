@@ -32,8 +32,8 @@ describe('validation schemas', () => {
   it('blocks role escalation during public registration', () => {
     const result = registerSchema.safeParse({
       body: {
-        fullName: 'Jane Doe',
-        email: 'jane@example.com',
+        fullName: 'Evode muyisingize ',
+        email: 'evode.m@gmail.com',
         password: 'StrongPass123',
         role: 'ADMIN'
       }
